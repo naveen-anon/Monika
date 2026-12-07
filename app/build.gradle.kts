@@ -15,8 +15,8 @@ android {
         versionName = "0.1.0"
         buildConfigField(
             "String",
-            "GROQ_API_KEY",
-            "\"${project.findProperty("GROQ_API_KEY") ?: System.getenv("GROQ_API_KEY") ?: ""}\""
+            "APP_SHARED_SECRET",
+            "\"${project.findProperty("APP_SHARED_SECRET") ?: System.getenv("APP_SHARED_SECRET") ?: ""}\""
         )
     }
 

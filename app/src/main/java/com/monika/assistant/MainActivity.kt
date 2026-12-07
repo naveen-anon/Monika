@@ -18,7 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.monika.assistant.ai.GroqClient
+import com.monika.assistant.ai.MonikaApiClient
 import com.monika.assistant.ui.MonikaHomeScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,7 +27,7 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
-    private val groq = GroqClient()
+    private val api = MonikaApiClient()
 
     private var listening by mutableStateOf(false)
     private var showChat by mutableStateOf(false)
@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         messages.add(ChatMessage(fromUser = true, text = text))
         statusLine = "Thinking…"
         lifecycleScope.launch {
-            val reply = withContext(Dispatchers.IO) { groq.chat(text) }
+            val reply = withContext(Dispatchers.IO) { api.chat(text) }
             messages.add(ChatMessage(fromUser = false, text = reply))
             statusLine = "Say Hey Moni or Monika, or tap the mic"
             speak(reply)
