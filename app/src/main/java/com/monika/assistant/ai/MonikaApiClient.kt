@@ -60,6 +60,6 @@ class MonikaApiClient(
     companion object {
         // Not secret — just the public URL of your deployed Worker.
         // Replace this before building a release you'll actually use.
-private const val PROXY_URL = "https://wispy-feather-0aa1.naveen1khatri.workers.dev"
-  }
+        private const val PROXY_URL = "https://your-worker-name.your-subdomain.workers.dev"
+    }
 }
