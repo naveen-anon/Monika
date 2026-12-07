@@ -13,19 +13,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier.Modifier
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.monika.assistant.ChatMessage
 
 private val Bg = Color(0xFF070B14)
 private val CardBg = Color(0xE6121A2E)
@@ -39,11 +50,24 @@ fun MonikaHomeScreen(
     userName: String,
     listening: Boolean,
     statusLine: String,
+    messages: List<ChatMessage>,
+    showChat: Boolean,
     onTalk: () -> Unit,
     onChat: () -> Unit,
+    onBackFromChat: () -> Unit,
+    onSendText: (String) -> Unit,
     onTools: () -> Unit,
     onProfile: () -> Unit
 ) {
+    if (showChat) {
+        ChatScreen(
+            messages = messages,
+            onBack = onBackFromChat,
+            onSend = onSendText
+        )
+        return
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -68,6 +92,131 @@ fun MonikaHomeScreen(
             onTools = onTools,
             onProfile = onProfile
         )
+    }
+}
+
+@Composable
+private fun ChatScreen(
+    messages: List<ChatMessage>,
+    onBack: () -> Unit,
+    onSend: (String) -> Unit
+) {
+    var draft by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1020))))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "← Back",
+                color = Cyan,
+                fontSize = 14.sp,
+                modifier = Modifier.clickable(onClick = onBack).padding(8.dp)
+            )
+            Spacer(Modifier.height(1.dp))
+            Text(
+                "Chat with Monika",
+                color = TextMain,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (messages.isEmpty()) {
+                item {
+                    Text(
+                        "Say hi to Monika or type a message below.",
+                        color = TextDim,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            items(messages.size) { index ->
+                val msg = messages[index]
+                ChatBubble(msg)
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Message Monika…", color = TextDim) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = TextMain,
+                    unfocusedTextColor = TextMain,
+                    focusedBorderColor = Cyan,
+                    unfocusedBorderColor = Cyan.copy(alpha = 0.3f),
+                    cursorColor = Cyan
+                )
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(Cyan, Purple)))
+                    .clickable {
+                        val text = draft.trim()
+                        if (text.isNotEmpty()) {
+                            onSend(text)
+                            draft = ""
+                        }
+                    }
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+            ) {
+                Text("Send", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(message: ChatMessage) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
+    ) {
+        Box(
+            Modifier
+                .widthIn(max = 280.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (message.fromUser) Purple.copy(alpha = 0.25f) else CardBg)
+                .border(
+                    1.dp,
+                    (if (message.fromUser) Purple else Cyan).copy(alpha = 0.3f),
+                    RoundedCornerShape(14.dp)
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Text(message.text, color = TextMain, fontSize = 13.sp)
+        }
     }
 }
 
