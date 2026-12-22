@@ -13,7 +13,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ContentScale
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -152,7 +151,7 @@ fun MonikaAvatar(
             Image(
                 painter = painterResource(resource),
                 contentDescription = "Monika anime character",
-                contentScale = ContentScale.Fit,
+                contentScale = androidx.compose.foundation.layout.ContentScale.Fit,
                 modifier = Modifier
                     .size(400.dp)
                     .offset(y = bob.dp)
