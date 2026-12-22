@@ -18,6 +18,16 @@ android {
             "APP_SHARED_SECRET",
             "\"${project.findProperty("APP_SHARED_SECRET") ?: System.getenv("APP_SHARED_SECRET") ?: ""}\""
         )
+        buildConfigField(
+            "String",
+            "ELEVENLABS_API_KEY",
+            "\"sk_da8517f227d6e0169c19e42dd15152830744655ead7d3e40\""
+        )
+        buildConfigField(
+            "String",
+            "ELEVENLABS_VOICE_ID",
+            "\"21m00Tcm4TlvDq8ikWAM\""
+        )
     }
 
     buildTypes {
@@ -47,6 +57,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
     implementation("androidx.compose.ui:ui:1.6.0")
     implementation("androidx.compose.ui:ui-tooling-preview:1.6.0")
+    implementation("androidx.compose.animation:animation:1.6.0")
     implementation("androidx.compose.material3:material3:1.2.0")
     implementation("androidx.compose.material:material-icons-extended:1.6.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
