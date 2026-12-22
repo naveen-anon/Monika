@@ -28,6 +28,16 @@ android {
             "ELEVENLABS_VOICE_ID",
             "\"21m00Tcm4TlvDq8ikWAM\""
         )
+        buildConfigField(
+            "String",
+            "GROQ_API_KEY",
+            "\"${project.findProperty("GROQ_API_KEY") ?: System.getenv("GROQ_API_KEY") ?: ""}\""
+        )
+        buildConfigField(
+            "String",
+            "GROQ_MODEL",
+            "\"${project.findProperty("GROQ_MODEL") ?: System.getenv("GROQ_MODEL") ?: "llama-3.1-8b-instant"}\""
+        )
     }
 
     buildTypes {

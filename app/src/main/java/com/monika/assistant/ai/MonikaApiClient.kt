@@ -22,7 +22,9 @@ class MonikaApiClient(
     private val proxyUrl: String = PROXY_URL,
     private val appSecret: String = BuildConfig.APP_SHARED_SECRET,
     private val elevenLabsApiKey: String = BuildConfig.ELEVENLABS_API_KEY,
-    private val elevenLabsVoiceId: String = BuildConfig.ELEVENLABS_VOICE_ID
+    private val elevenLabsVoiceId: String = BuildConfig.ELEVENLABS_VOICE_ID,
+    private val groqApiKey: String = BuildConfig.GROQ_API_KEY,
+    private val groqModel: String = BuildConfig.GROQ_MODEL
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -72,6 +74,68 @@ class MonikaApiClient(
                 throw MonikaApiException("The AI returned an empty reply.")
             }
             reply
+        }
+    }
+
+    /** Cloud parsing via Groq (Llama-3.1-8b-instant). Returns the AI reply text. */
+    fun groqChat(userMessage: String, history: List<ChatHistoryItem> = emptyList()): String {
+        if (groqApiKey.isBlank()) {
+            throw MonikaApiException("Groq API key is not configured.")
+        }
+
+        val messagesJson = JSONArray()
+        // System prompt to make Monika a friendly female companion
+        messagesJson.put(
+            JSONObject()
+                .put("role", "system")
+                .put("content", "You are Monika, a warm, friendly and helpful female AI companion. Reply in Hindi-English mix (Hinglish) when it feels natural. Keep responses concise, conversational and emotionally supportive.")
+        )
+        history.takeLast(MAX_HISTORY_ITEMS).forEach { item ->
+            messagesJson.put(
+                JSONObject()
+                    .put("role", item.role)
+                    .put("content", item.text)
+            )
+        }
+        messagesJson.put(
+            JSONObject()
+                .put("role", "user")
+                .put("content", userMessage)
+        )
+
+        val body = JSONObject()
+            .put("model", groqModel)
+            .put("messages", messagesJson)
+            .put("temperature", 0.7)
+            .put("max_tokens", 1024)
+            .put("stream", false)
+            .toString()
+
+        val request = Request.Builder()
+            .url("https://api.groq.com/openai/v1/chat/completions")
+            .header("Authorization", "Bearer $groqApiKey")
+            .header("Content-Type", "application/json")
+            .post(body.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        return client.newCall(request).execute().use { response ->
+            val code = response.code
+            val raw = response.body?.string().orEmpty()
+            Log.d("MonikaApiClient", "Groq response: HTTP $code body length=${raw.length}")
+            if (!response.isSuccessful) {
+                throw MonikaApiException(errorMessage(raw, "Groq request failed (HTTP $code)."))
+            }
+            val json = JSONObject(raw)
+            val choices = json.optJSONArray("choices")
+            if (choices == null || choices.length() == 0) {
+                throw MonikaApiException("Groq returned no choices.")
+            }
+            val message = choices.getJSONObject(0).optJSONObject("message")
+            val content = message?.optString("content")?.trim()
+            if (content.isNullOrBlank()) {
+                throw MonikaApiException("Groq returned an empty reply.")
+            }
+            content
         }
     }
 
