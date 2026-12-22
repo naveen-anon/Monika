@@ -7,7 +7,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.contentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -170,10 +169,7 @@ fun MonikaAvatar(
         AnimatedContent(
             targetState = faceResource,
             transitionSpec = {
-                contentTransform(
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(120))
-                )
+                fadeIn(tween(180)) + fadeOut(tween(120))
             },
             label = "monika-expression"
         ) { resource ->

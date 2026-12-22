@@ -82,7 +82,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 onClearChat = {
                     messages.clear()
                     statusLine = "Conversation cleared — ready when you are"
-                }
+                },
+                onTools = { /* handled by bottom nav in HomeContent */ },
+                onProfile = { /* handled by bottom nav in HomeContent */ }
             )
         }
     }

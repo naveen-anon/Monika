@@ -1,16 +1,27 @@
 package com.monika.assistant.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,37 +32,51 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DesignServices
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Laptop
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,18 +85,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.monika.assistant.ChatMessage
+import kotlinx.coroutines.delay
 
-private val Bg = Color(0xFF070B14)
-private val CardBg = Color(0xE6121A2E)
-private val Cyan = Color(0xFF00D4FF)
-private val Purple = Color(0xFF8B5CFF)
-private val Green = Color(0xFF22E6A6)
-private val Orange = Color(0xFFFFA64D)
-private val TextMain = Color(0xFFE8F4FF)
-private val TextDim = Color(0xFF8BA3C7)
+internal val Bg = Color(0xFF070B14)
+internal val CardBg = Color(0xE6121A2E)
+internal val Cyan = Color(0xFF00D4FF)
+internal val Purple = Color(0xFF8B5CFF)
+internal val Green = Color(0xFF22E6A6)
+internal val Orange = Color(0xFFFFA64D)
+internal val TextMain = Color(0xFFE8F4FF)
+internal val TextDim = Color(0xFF8BA3C7)
+
+private enum class AppSection { HOME, TOOLS, PROFILE }
+
+private data class InfoDialog(val title: String, val body: String)
 
 @Composable
 fun MonikaHomeScreen(
@@ -80,16 +111,75 @@ fun MonikaHomeScreen(
     statusLine: String,
     messages: List<ChatMessage>,
     showChat: Boolean,
+    voiceEnabled: Boolean,
     onTalk: () -> Unit,
     onChat: () -> Unit,
     onBackFromChat: () -> Unit,
     onSendText: (String) -> Unit,
+    onToolPrompt: (String) -> Unit,
+    onVoiceEnabledChange: (Boolean) -> Unit,
+    onTestVoice: () -> Unit,
+    onClearChat: () -> Unit,
     onTools: () -> Unit,
     onProfile: () -> Unit
 ) {
+    var sectionName by rememberSaveable { mutableStateOf(AppSection.HOME.name) }
+    val section = AppSection.valueOf(sectionName)
+
     if (showChat) {
         ChatScreen(messages = messages, onBack = onBackFromChat, onSend = onSendText)
         return
+    }
+
+    when (section) {
+        AppSection.HOME -> HomeContent(
+            userName = userName,
+            listening = listening,
+            statusLine = statusLine,
+            messages = messages,
+            onTalk = onTalk,
+            onChat = onChat,
+            onToolPrompt = onToolPrompt,
+            onSectionChange = { sectionName = it.name }
+        )
+
+        AppSection.TOOLS -> ToolsScreen(
+            onToolPrompt = onToolPrompt,
+            onSectionChange = { sectionName = it.name }
+        )
+
+        AppSection.PROFILE -> ProfileScreen(
+            userName = userName,
+            voiceEnabled = voiceEnabled,
+            onVoiceEnabledChange = onVoiceEnabledChange,
+            onTestVoice = onTestVoice,
+            onClearChat = onClearChat,
+            onSectionChange = { sectionName = it.name }
+        )
+    }
+}
+
+@Composable
+private fun HomeContent(
+    userName: String,
+    listening: Boolean,
+    statusLine: String,
+    messages: List<ChatMessage>,
+    onTalk: () -> Unit,
+    onChat: () -> Unit,
+    onToolPrompt: (String) -> Unit,
+    onSectionChange: (AppSection) -> Unit
+) {
+    var infoDialog by remember { mutableStateOf<InfoDialog?>(null) }
+    var devices by remember {
+        mutableStateOf(
+            listOf(
+                Device("This phone", "Connected", Icons.Filled.PhoneAndroid, true),
+                Device("AI Earbuds", "100%", Icons.Filled.Headset, true),
+                Device("Smart Watch", "85%", Icons.Filled.Watch, true),
+                Device("Laptop Pro", "Offline", Icons.Filled.Laptop, false)
+            )
+        )
     }
 
     Column(
@@ -101,7 +191,7 @@ fun MonikaHomeScreen(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+            contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item { GreetingCard(userName) }
@@ -115,24 +205,72 @@ fun MonikaHomeScreen(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(Modifier.weight(1f)) { WeatherCard() }
-                    Box(Modifier.weight(1f)) { AiInsightsCard() }
+                    Box(Modifier.weight(1f)) {
+                        WeatherCard {
+                            infoDialog = InfoDialog(
+                                "Weather details",
+                                "Partly cloudy · 24°C\n\nWind: 9 km/h\nHumidity: 62%\nSunrise: 06:12\nSunset: 18:42\n\nForecast: mild with a light evening breeze."
+                            )
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        AiInsightsCard {
+                            infoDialog = InfoDialog(
+                                "AI Insights",
+                                "Your focus score is 76, up 18% from yesterday.\n\nMonika noticed that your most productive window is usually 9:30–11:30 AM. Keep notifications muted during that time for an even better session."
+                            )
+                        }
+                    }
                 }
             }
-            item { ScheduleCard() }
-            item { AiToolsGrid() }
-            item { ShortcutsCard() }
-            item { ConnectedDevicesCard() }
-            item { TrendingCard() }
+            item {
+                ScheduleCard { item ->
+                    infoDialog = InfoDialog(
+                        item.title,
+                        "${item.time} · ${item.duration}\n\nMonika can remind you before this event and prepare a short checklist when the time arrives."
+                    )
+                }
+            }
+            item { AiToolsGrid(onToolPrompt) }
+            item { ShortcutsCard(onToolPrompt) }
+            item {
+                ConnectedDevicesCard(
+                    devices = devices,
+                    onToggle = { selected ->
+                        devices = devices.map { device ->
+                            if (device.name == selected.name) {
+                                selected.copy(
+                                    online = !selected.online,
+                                    status = if (selected.online) "Offline" else "Connected"
+                                )
+                            } else device
+                        }
+                    }
+                )
+            }
+            item {
+                TrendingCard { title, meta ->
+                    infoDialog = InfoDialog(
+                        title,
+                        "$meta\n\nMonika prepared a quick overview and can turn this topic into a personalized briefing whenever you want."
+                    )
+                }
+            }
             item { Spacer(Modifier.height(8.dp)) }
         }
+
         BottomBar(
-            onHome = { },
+            selected = AppSection.HOME,
+            onHome = { onSectionChange(AppSection.HOME) },
             onChat = onChat,
             onMic = onTalk,
-            onTools = onTools,
-            onProfile = onProfile
+            onTools = { onSectionChange(AppSection.TOOLS) },
+            onProfile = { onSectionChange(AppSection.PROFILE) }
         )
+    }
+
+    infoDialog?.let { dialog ->
+        InfoAlertDialog(dialog, onDismiss = { infoDialog = null })
     }
 }
 
@@ -165,7 +303,7 @@ private fun GreetingCard(name: String) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "What would you like to accomplish today?",
+                "Your anime AI companion is online and ready.",
                 color = TextDim,
                 fontSize = 14.sp
             )
@@ -175,6 +313,22 @@ private fun GreetingCard(name: String) {
 
 @Composable
 private fun CharacterHero(listening: Boolean, statusLine: String, userName: String) {
+    var celebrating by remember { mutableStateOf(false) }
+    LaunchedEffect(statusLine) {
+        if (statusLine.startsWith("Ready")) {
+            celebrating = true
+            delay(2600)
+            celebrating = false
+        }
+    }
+
+    val mood = when {
+        listening -> MonikaMood.LISTENING
+        celebrating -> MonikaMood.HAPPY
+        statusLine.contains("Thinking", ignoreCase = true) -> MonikaMood.THINKING
+        else -> MonikaMood.IDLE
+    }
+
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -185,42 +339,32 @@ private fun CharacterHero(listening: Boolean, statusLine: String, userName: Stri
                 .background(Cyan.copy(alpha = 0.12f))
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            Text("AI ASSISTANT", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("FULL-BODY LIVE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
 
-        Spacer(Modifier.height(14.dp))
-
-        // Glowing avatar orb — stand-in for a custom illustration/photo.
-        // Drop a real asset into res/drawable and swap this Box for an Image
-        // if you want the exact face from the reference mockup.
-        Box(
-            Modifier
-                .size(170.dp)
-                .border(
-                    width = 2.dp,
-                    brush = Brush.sweepGradient(listOf(Cyan, Purple, Cyan)),
-                    shape = CircleShape
-                )
-                .padding(6.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFF1B4A6E), Color(0xFF0C1A30), Color(0xFF070B14))
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("M", color = Cyan, fontSize = 64.sp, fontWeight = FontWeight.Bold)
-        }
-
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(4.dp))
+        MonikaAvatar(mood = mood, modifier = Modifier.fillMaxWidth().height(430.dp))
+        Spacer(Modifier.height(2.dp))
 
         GlassCard {
-            Text(
-                "${timeOfDayGreeting()}, $userName. $statusLine",
-                color = TextMain,
-                fontSize = 13.sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.GraphicEq,
+                    contentDescription = null,
+                    tint = if (listening) Purple else Green,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        "${timeOfDayGreeting()}, $userName.",
+                        color = TextMain,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(statusLine, color = TextDim, fontSize = 12.sp)
+                }
+            }
         }
     }
 }
@@ -241,7 +385,9 @@ private fun ChatPreviewCard(recent: List<ChatMessage>, onOpenChat: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenChat),
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenChat)
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -258,30 +404,62 @@ private fun ChatPreviewCard(recent: List<ChatMessage>, onOpenChat: () -> Unit) {
 
 @Composable
 private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
+    val transition = rememberInfiniteTransition(label = "mic-pulse")
+    val pulse by transition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mic-pulse-scale"
+    )
+
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            Modifier
-                .size(92.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(if (listening) Purple else Cyan, Color(0xFF0A1020))
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size((112 * pulse).dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                (if (listening) Purple else Cyan).copy(alpha = 0.28f),
+                                Color.Transparent
+                            )
+                        )
                     )
+            )
+            Box(
+                Modifier
+                    .size(92.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(if (listening) Purple else Cyan, Color(0xFF0A1020))
+                        )
+                    )
+                    .border(2.dp, Cyan.copy(alpha = 0.75f), CircleShape)
+                    .clickable(onClick = onTalk),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Mic,
+                    contentDescription = if (listening) "Stop listening" else "Talk to Monika",
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp)
                 )
-                .border(2.dp, Cyan.copy(alpha = 0.65f), CircleShape)
-                .clickable(onClick = onTalk),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("MIC", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (listening) "Listening… Tap to stop" else "Tap to speak · Hey Moni / Monika",
+            if (listening) "Listening… tap to stop" else "Tap to speak · Say Hey Moni or Monika",
             color = TextDim,
-            fontSize = 12.sp
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -289,7 +467,7 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
 private data class ForecastDay(val day: String, val temp: Int, val icon: ImageVector)
 
 @Composable
-private fun WeatherCard() {
+private fun WeatherCard(onClick: () -> Unit) {
     val forecast = listOf(
         ForecastDay("WED", 24, Icons.Filled.Cloud),
         ForecastDay("THU", 26, Icons.Filled.WbSunny),
@@ -298,15 +476,18 @@ private fun WeatherCard() {
         ForecastDay("SUN", 22, Icons.Filled.WbTwilight)
     )
     GlassCard {
-        Column {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick)
+        ) {
             Text("WEATHER", color = TextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("24°", color = TextMain, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
-                Icons.Filled.Cloud.let {
-                    androidx.compose.material3.Icon(it, contentDescription = null, tint = Cyan)
-                }
+                Icon(Icons.Filled.Cloud, contentDescription = null, tint = Cyan)
             }
             Text("Partly Cloudy", color = TextDim, fontSize = 11.sp)
             Spacer(Modifier.height(10.dp))
@@ -314,16 +495,16 @@ private fun WeatherCard() {
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                forecast.forEach { d ->
+                forecast.forEach { day ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(d.day, color = TextDim, fontSize = 9.sp)
-                        androidx.compose.material3.Icon(
-                            d.icon,
+                        Text(day.day, color = TextDim, fontSize = 9.sp)
+                        Icon(
+                            day.icon,
                             contentDescription = null,
                             tint = Cyan.copy(alpha = 0.8f),
                             modifier = Modifier.size(14.dp)
                         )
-                        Text("${d.temp}°", color = TextMain, fontSize = 10.sp)
+                        Text("${day.temp}°", color = TextMain, fontSize = 10.sp)
                     }
                 }
             }
@@ -332,9 +513,14 @@ private fun WeatherCard() {
 }
 
 @Composable
-private fun AiInsightsCard() {
+private fun AiInsightsCard(onClick: () -> Unit) {
     GlassCard {
-        Column {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick)
+        ) {
             Text("AI INSIGHTS", color = TextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -351,7 +537,7 @@ private fun AiInsightsCard() {
                 Column {
                     Text("Productivity", color = TextDim, fontSize = 11.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Icon(
+                        Icon(
                             Icons.Filled.TrendingUp,
                             contentDescription = null,
                             tint = Green,
@@ -374,7 +560,7 @@ private data class ScheduleItem(
 )
 
 @Composable
-private fun ScheduleCard() {
+private fun ScheduleCard(onSelect: (ScheduleItem) -> Unit) {
     val items = listOf(
         ScheduleItem("09:00", "Team Stand-up", "30 min", Cyan),
         ScheduleItem("10:30", "Project Review", "1 hr", Purple),
@@ -388,7 +574,7 @@ private fun ScheduleCard() {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 SectionTitle("Today's Schedule")
-                androidx.compose.material3.Icon(
+                Icon(
                     Icons.Filled.CalendarMonth,
                     contentDescription = null,
                     tint = TextDim,
@@ -400,6 +586,8 @@ private fun ScheduleCard() {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(item) }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -422,23 +610,59 @@ private fun ScheduleCard() {
     }
 }
 
-private data class ToolItem(val label: String, val icon: ImageVector)
+private data class ToolItem(
+    val label: String,
+    val description: String,
+    val prompt: String,
+    val icon: ImageVector
+)
+
+private val toolItems = listOf(
+    ToolItem(
+        "Summarize",
+        "Turn long text into clear bullets",
+        "Let's summarize. Ask me to paste the text, then summarize it in clear bullet points.",
+        Icons.Filled.Summarize
+    ),
+    ToolItem(
+        "Translate",
+        "Translate naturally between languages",
+        "I want to translate something. Ask me for the text and target language, then translate it naturally.",
+        Icons.Filled.Translate
+    ),
+    ToolItem(
+        "Write",
+        "Draft and improve your message",
+        "Help me write a polished message. Ask me for the goal, audience and tone, then draft it.",
+        Icons.Filled.Edit
+    ),
+    ToolItem(
+        "Analyze",
+        "Find patterns and useful insights",
+        "Act as an analyst. Ask me for the data or topic, then identify patterns, risks and useful insights.",
+        Icons.Filled.Insights
+    ),
+    ToolItem(
+        "Design",
+        "Create a practical design direction",
+        "Act as a UI designer. Ask me for the product and constraints, then suggest a practical design direction.",
+        Icons.Filled.DesignServices
+    ),
+    ToolItem(
+        "Code",
+        "Build, debug and explain code",
+        "Act as a coding assistant. Ask me for the language, code and expected behavior, then help me build or debug it.",
+        Icons.Filled.Code
+    )
+)
 
 @Composable
-private fun AiToolsGrid() {
-    val tools = listOf(
-        ToolItem("Summarize", Icons.Filled.Summarize),
-        ToolItem("Translate", Icons.Filled.Translate),
-        ToolItem("Write", Icons.Filled.Edit),
-        ToolItem("Analyze", Icons.Filled.Insights),
-        ToolItem("Design", Icons.Filled.DesignServices),
-        ToolItem("Code", Icons.Filled.Code)
-    )
+private fun AiToolsGrid(onUse: (String) -> Unit) {
     GlassCard {
         Column {
             SectionTitle("AI Tools")
             Spacer(Modifier.height(12.dp))
-            tools.chunked(3).forEach { row ->
+            toolItems.chunked(3).forEach { row ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -450,12 +674,13 @@ private fun AiToolsGrid() {
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0xFF18233A))
                                 .border(1.dp, Purple.copy(0.35f), RoundedCornerShape(12.dp))
-                                .padding(vertical = 12.dp),
+                                .clickable { onUse(tool.prompt) }
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            androidx.compose.material3.Icon(
+                            Icon(
                                 tool.icon,
-                                contentDescription = null,
+                                contentDescription = tool.label,
                                 tint = Cyan,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -470,24 +695,51 @@ private fun AiToolsGrid() {
     }
 }
 
-private data class Shortcut(val title: String, val subtitle: String, val icon: ImageVector)
+private data class Shortcut(
+    val title: String,
+    val subtitle: String,
+    val prompt: String,
+    val icon: ImageVector
+)
 
 @Composable
-private fun ShortcutsCard() {
+private fun ShortcutsCard(onUse: (String) -> Unit) {
     val items = listOf(
-        Shortcut("Meeting Summary", "Summarize your meeting", Icons.Filled.Summarize),
-        Shortcut("Email Assistant", "Draft a professional email", Icons.Filled.Email),
-        Shortcut("Study Helper", "Explain any topic", Icons.Filled.MenuBook),
-        Shortcut("Plan My Day", "Schedule and prioritize", Icons.Filled.Bolt)
+        Shortcut(
+            "Meeting Summary",
+            "Summarize your meeting notes",
+            "Let's summarize a meeting. Ask me to paste my meeting notes, then produce decisions, action items and owners.",
+            Icons.Filled.Summarize
+        ),
+        Shortcut(
+            "Email Assistant",
+            "Draft a professional email",
+            "Help me draft a professional email. Ask me for the recipient, purpose and tone, then write the draft.",
+            Icons.Filled.Email
+        ),
+        Shortcut(
+            "Study Helper",
+            "Explain any topic simply",
+            "Act as a patient study tutor. Ask me for the topic and current level, then explain it with a simple example.",
+            Icons.Filled.MenuBook
+        ),
+        Shortcut(
+            "Plan My Day",
+            "Schedule and prioritize tasks",
+            "Help me plan my day. Ask me for my tasks, deadlines and available time, then prioritize them into a schedule.",
+            Icons.Filled.Bolt
+        )
     )
     GlassCard {
         Column {
             SectionTitle("Smart Shortcuts")
             Spacer(Modifier.height(10.dp))
-            items.forEach { s ->
+            items.forEach { shortcut ->
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onUse(shortcut.prompt) }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -498,63 +750,74 @@ private fun ShortcutsCard() {
                             .background(Purple.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        androidx.compose.material3.Icon(
-                            s.icon,
-                            contentDescription = null,
+                        Icon(
+                            shortcut.icon,
+                            contentDescription = shortcut.title,
                             tint = Purple,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(s.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(s.subtitle, color = TextDim, fontSize = 11.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(shortcut.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(shortcut.subtitle, color = TextDim, fontSize = 11.sp)
                     }
+                    Text("→", color = Cyan, fontSize = 16.sp)
                 }
             }
         }
     }
 }
 
-private data class Device(val name: String, val status: String, val icon: ImageVector, val online: Boolean)
+private data class Device(
+    val name: String,
+    val status: String,
+    val icon: ImageVector,
+    val online: Boolean
+)
 
 @Composable
-private fun ConnectedDevicesCard() {
-    val devices = listOf(
-        Device("Alex's Phone", "This device", Icons.Filled.PhoneAndroid, true),
-        Device("AI Earbuds", "100%", Icons.Filled.Headset, true),
-        Device("Smart Watch", "85%", Icons.Filled.Watch, true),
-        Device("Laptop Pro", "65%", Icons.Filled.Laptop, false)
-    )
+private fun ConnectedDevicesCard(
+    devices: List<Device>,
+    onToggle: (Device) -> Unit
+) {
     GlassCard {
         Column {
             SectionTitle("Connected Devices")
             Spacer(Modifier.height(10.dp))
-            devices.forEach { d ->
+            devices.forEach { device ->
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onToggle(device) }
                         .padding(vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.Icon(
-                        d.icon,
-                        contentDescription = null,
+                    Icon(
+                        device.icon,
+                        contentDescription = device.name,
                         tint = TextMain,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(10.dp))
-                    Text(d.name, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(device.name, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Box(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(if (d.online) Green else TextDim)
+                            .background(if (device.online) Green else TextDim)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(d.status, color = TextDim, fontSize = 11.sp)
+                    Text(device.status, color = TextDim, fontSize = 11.sp)
                 }
             }
+            Text(
+                "Tap a device to connect or disconnect it.",
+                color = TextDim.copy(alpha = 0.75f),
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 6.dp)
+            )
         }
     }
 }
@@ -562,7 +825,7 @@ private fun ConnectedDevicesCard() {
 private data class TrendingItem(val title: String, val meta: String, val icon: ImageVector)
 
 @Composable
-private fun TrendingCard() {
+private fun TrendingCard(onSelect: (String, String) -> Unit) {
     val items = listOf(
         TrendingItem("AI in Everyday Life", "Tech · 5 min read", Icons.Filled.Psychology),
         TrendingItem("The Future of Work", "Business · 8 min read", Icons.Filled.TrendingUp),
@@ -572,10 +835,12 @@ private fun TrendingCard() {
         Column {
             SectionTitle("Trending For You")
             Spacer(Modifier.height(10.dp))
-            items.forEach { t ->
+            items.forEach { item ->
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(item.title, item.meta) }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -586,16 +851,265 @@ private fun TrendingCard() {
                             .background(Brush.linearGradient(listOf(Cyan.copy(0.3f), Purple.copy(0.3f)))),
                         contentAlignment = Alignment.Center
                     ) {
-                        androidx.compose.material3.Icon(t.icon, contentDescription = null, tint = TextMain, modifier = Modifier.size(18.dp))
+                        Icon(item.icon, contentDescription = null, tint = TextMain, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(t.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(t.meta, color = TextDim, fontSize = 11.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(item.meta, color = TextDim, fontSize = 11.sp)
                     }
+                    Text("→", color = Cyan)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ToolsScreen(
+    onToolPrompt: (String) -> Unit,
+    onSectionChange: (AppSection) -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1020))))
+    ) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Column {
+                    Text("AI Workspace", color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Choose a tool and Monika will start the right workflow.",
+                        color = TextDim,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            item {
+                GlassCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(Purple.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Purple)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Hugging Face model", color = TextMain, fontWeight = FontWeight.SemiBold)
+                            Text("DeepSeek V4.1 Flash · private Worker proxy", color = TextDim, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            items(toolItems.chunked(2)) { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    row.forEach { tool ->
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(CardBg)
+                                .border(1.dp, Cyan.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
+                                .clickable { onToolPrompt(tool.prompt) }
+                                .padding(16.dp)
+                        ) {
+                            Icon(tool.icon, contentDescription = null, tint = Cyan, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text(tool.label, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(tool.description, color = TextDim, fontSize = 11.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("Start →", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+        BottomBar(
+            selected = AppSection.TOOLS,
+            onHome = { onSectionChange(AppSection.HOME) },
+            onChat = { onSectionChange(AppSection.HOME) },
+            onMic = { onSectionChange(AppSection.HOME) },
+            onTools = { onSectionChange(AppSection.TOOLS) },
+            onProfile = { onSectionChange(AppSection.PROFILE) }
+        )
+    }
+}
+
+@Composable
+private fun ProfileScreen(
+    userName: String,
+    voiceEnabled: Boolean,
+    onVoiceEnabledChange: (Boolean) -> Unit,
+    onTestVoice: () -> Unit,
+    onClearChat: () -> Unit,
+    onSectionChange: (AppSection) -> Unit
+) {
+    var confirmClear by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1020))))
+    ) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Cyan, Purple))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(userName.replaceFirstChar { it.uppercase() }, color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("Monika profile & preferences", color = TextDim, fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
+                GlassCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = Purple, modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("ElevenLabs female voice", color = TextMain, fontWeight = FontWeight.SemiBold)
+                            Text("Rachel · multilingual v2", color = TextDim, fontSize = 12.sp)
+                        }
+                        Switch(
+                            checked = voiceEnabled,
+                            onCheckedChange = onVoiceEnabledChange
+                        )
+                    }
+                }
+            }
+            item {
+                GlassCard {
+                    Column {
+                        SectionTitle("Voice")
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Monika uses ElevenLabs for a natural female voice and falls back to the device voice if the service is unavailable.",
+                            color = TextDim,
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Purple.copy(alpha = 0.18f))
+                                .clickable(onClick = onTestVoice)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Purple)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Test Monika's voice", color = TextMain, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+            item {
+                GlassCard {
+                    Column {
+                        SectionTitle("AI & Privacy")
+                        Spacer(Modifier.height(10.dp))
+                        ProfileRow("AI engine", "Hugging Face · DeepSeek V4.1 Flash")
+                        ProfileRow("Voice engine", "ElevenLabs · Rachel")
+                        ProfileRow("Credentials", "Stored only in the Cloudflare Worker")
+                        ProfileRow("Connection", "Encrypted HTTPS")
+                    }
+                }
+            }
+            item {
+                GlassCard {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { confirmClear = true }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = Orange)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Clear conversation", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Remove all messages from this device", color = TextDim, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+        BottomBar(
+            selected = AppSection.PROFILE,
+            onHome = { onSectionChange(AppSection.HOME) },
+            onChat = { onSectionChange(AppSection.HOME) },
+            onMic = { onSectionChange(AppSection.HOME) },
+            onTools = { onSectionChange(AppSection.TOOLS) },
+            onProfile = { onSectionChange(AppSection.PROFILE) }
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear conversation?") },
+            text = { Text("This removes the current chat history from the app.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onClearChat()
+                    confirmClear = false
+                }) { Text("Clear", color = Orange) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = TextDim) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ProfileRow(label: String, value: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(label, color = TextDim, fontSize = 12.sp, modifier = Modifier.width(92.dp))
+        Text(
+            value,
+            color = TextMain,
+            fontSize = 12.sp,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -605,35 +1119,44 @@ private fun ChatScreen(
     onBack: () -> Unit,
     onSend: (String) -> Unit
 ) {
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
-        }
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
     }
+
+    val waitingForReply = messages.lastOrNull()?.fromUser == true
 
     Column(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1020))))
+            .imePadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "← Back",
-                color = Cyan,
-                fontSize = 14.sp,
-                modifier = Modifier.clickable(onClick = onBack).padding(8.dp)
-            )
-            Text(
-                "Chat with Monika",
-                color = TextMain,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 8.dp)
-            )
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Cyan.copy(alpha = 0.12f))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Cyan)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Chat with Monika",
+                    color = TextMain,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text("Hugging Face · ElevenLabs voice", color = TextDim, fontSize = 10.sp)
+            }
+            Icon(Icons.Filled.CheckCircle, contentDescription = "Connected", tint = Green, modifier = Modifier.size(18.dp))
         }
 
         Spacer(Modifier.height(8.dp))
@@ -645,10 +1168,45 @@ private fun ChatScreen(
         ) {
             if (messages.isEmpty()) {
                 item {
-                    Text("Say hi to Monika or type a message below.", color = TextDim, fontSize = 13.sp)
+                    Column {
+                        Text(
+                            "Say hi to Monika or start with a prompt.",
+                            color = TextDim,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        listOf(
+                            "Plan my day" to "Help me plan my day. Ask me for my tasks, deadlines and available time.",
+                            "Summarize text" to "Let's summarize. Ask me to paste the text, then summarize it clearly.",
+                            "Teach me" to "Act as a patient tutor. Ask me for the topic, then explain it simply."
+                        ).forEach { (label, prompt) ->
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(CardBg)
+                                    .border(1.dp, Cyan.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                                    .clickable { draft = prompt }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Text(label, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
                 }
             }
             items(messages.size) { index -> ChatBubble(messages[index]) }
+            if (waitingForReply) {
+                item {
+                    Text(
+                        "Monika is thinking…",
+                        color = Purple,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -662,6 +1220,7 @@ private fun ChatScreen(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
+                maxLines = 4,
                 placeholder = { Text("Message Monika…", color = TextDim) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextMain,
@@ -673,20 +1232,29 @@ private fun ChatScreen(
             )
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.linearGradient(listOf(Cyan, Purple)))
-                    .clickable {
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                if (draft.isBlank()) Color(0xFF24304A) else Cyan,
+                                if (draft.isBlank()) Color(0xFF24304A) else Purple
+                            )
+                        )
+                    )
+                    .clickable(enabled = draft.isNotBlank()) {
                         val text = draft.trim()
                         if (text.isNotEmpty()) {
                             onSend(text)
                             draft = ""
                         }
-                    }
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                Text("Send", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Icon(Icons.Filled.Send, contentDescription = "Send", tint = Color.White)
             }
         }
+        Spacer(Modifier.navigationBarsPadding())
     }
 }
 
@@ -698,7 +1266,7 @@ private fun ChatBubble(message: ChatMessage) {
     ) {
         Box(
             Modifier
-                .widthIn(max = 280.dp)
+                .widthIn(max = 292.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (message.fromUser) Purple.copy(alpha = 0.25f) else CardBg)
                 .border(
@@ -715,6 +1283,7 @@ private fun ChatBubble(message: ChatMessage) {
 
 @Composable
 private fun BottomBar(
+    selected: AppSection,
     onHome: () -> Unit,
     onChat: () -> Unit,
     onMic: () -> Unit,
@@ -724,16 +1293,17 @@ private fun BottomBar(
     Row(
         Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Color(0xF0101624))
-            .border(1.dp, Cyan.copy(0.2f), RoundedCornerShape(24.dp))
+            .border(1.dp, Cyan.copy(alpha = 0.2f), RoundedCornerShape(24.dp))
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NavItem("Home", Icons.Filled.Home, onHome)
-        NavItem("Chat", Icons.Filled.Chat, onChat)
+        NavItem("Home", Icons.Filled.Home, selected == AppSection.HOME, onHome)
+        NavItem("Chat", Icons.Filled.Chat, false, onChat)
         Box(
             Modifier
                 .size(54.dp)
@@ -742,23 +1312,52 @@ private fun BottomBar(
                 .clickable(onClick = onMic),
             contentAlignment = Alignment.Center
         ) {
-            Text("AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Icon(Icons.Filled.Mic, contentDescription = "Talk to Monika", tint = Color.White)
         }
-        NavItem("Tools", Icons.Filled.Devices, onTools)
-        NavItem("Profile", Icons.Filled.Person, onProfile)
+        NavItem("Tools", Icons.Filled.AutoAwesome, selected == AppSection.TOOLS, onTools)
+        NavItem("Profile", Icons.Filled.Person, selected == AppSection.PROFILE, onProfile)
     }
 }
 
 @Composable
-private fun NavItem(label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun NavItem(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
+    val tint by animateColorAsState(
+        targetValue = if (active) Cyan else TextDim,
+        animationSpec = tween(220),
+        label = "nav-color"
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(8.dp)
+            .padding(horizontal = 9.dp, vertical = 5.dp)
     ) {
-        androidx.compose.material3.Icon(icon, contentDescription = label, tint = TextDim, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = TextDim, fontSize = 10.sp)
+        Box(contentAlignment = Alignment.TopCenter) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
+            if (active) {
+                Box(
+                    Modifier
+                        .padding(top = 24.dp)
+                        .size(width = 14.dp, height = 2.dp)
+                        .clip(CircleShape)
+                        .background(Cyan)
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = tint, fontSize = 10.sp)
     }
+}
+
+@Composable
+private fun InfoAlertDialog(dialog: InfoDialog, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(dialog.title, color = TextMain) },
+        text = { Text(dialog.body, color = TextDim) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Got it", color = Cyan) }
+        }
+    )
 }
