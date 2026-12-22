@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ContentScale
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -133,7 +132,6 @@ fun MonikaAvatar(
                             Color.Black.copy(alpha = 0.55f),
                             Color.Black.copy(alpha = 0.0f)
                         ),
-                        center = Alignment.Center
                     )
                 )
         )
@@ -157,7 +155,6 @@ fun MonikaAvatar(
                             Color(0xFF00D4FF).copy(alpha = 0.40f),
                             Color.Transparent
                         ),
-                        center = Alignment.Center
                     )
                 )
         )
@@ -176,7 +173,7 @@ fun MonikaAvatar(
             Image(
                 painter = painterResource(resource),
                 contentDescription = "Monika anime character",
-                contentScale = ContentScale.Fit,
+                contentScale = androidx.compose.foundation.layout.ContentScale.Fit,
                 modifier = Modifier
                     .size(400.dp)
                     .offset(y = bob.dp)
