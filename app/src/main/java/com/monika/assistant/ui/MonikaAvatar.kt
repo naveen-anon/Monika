@@ -151,7 +151,6 @@ fun MonikaAvatar(
             Image(
                 painter = painterResource(resource),
                 contentDescription = "Monika anime character",
-                contentScale = androidx.compose.foundation.layout.ContentScale.Fit,
                 modifier = Modifier
                     .size(400.dp)
                     .offset(y = bob.dp)
