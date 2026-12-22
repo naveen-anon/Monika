@@ -72,8 +72,8 @@ Success is the MP3 byte stream with `Content-Type: audio/mpeg`. Errors use the s
 
 | Binding | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `HF_TOKEN` | For `/chat` | None | Hugging Face API token |
-| `HF_MODEL` | No | `deepseek-ai/DeepSeek-V4.1-Flash` | Chat model |
+| `GROQ_API_KEY` | For `/chat` | None | Groq API key |
+| `GROQ_MODEL` | No | `llama-3.1-8b-instant` | Groq chat model |
 | `ELEVENLABS_API_KEY` | For `/tts` | None | ElevenLabs API key |
 | `ELEVENLABS_VOICE_ID` | No | `21m00Tcm4TlvDq8ikWAM` (Rachel) | ElevenLabs voice override |
 | `ELEVENLABS_MODEL` | No | `eleven_multilingual_v2` | ElevenLabs model override |
@@ -116,12 +116,13 @@ Run commands from `worker/` so `wrangler.toml` is selected automatically. Do not
 ```bash
 cd worker
 npx wrangler login
-npx wrangler secret put HF_TOKEN
+npx wrangler secret put GROQ_API_KEY
 npx wrangler secret put ELEVENLABS_API_KEY
 npx wrangler secret put APP_SHARED_SECRET
-# Optional voice override (the default is Rachel):
+# Optional: choose another ElevenLabs female voice or Groq model.
 npx wrangler secret put ELEVENLABS_VOICE_ID
+npx wrangler secret put GROQ_MODEL
 npx wrangler deploy
 ```
 
-`HF_TOKEN`, `ELEVENLABS_API_KEY`, and `APP_SHARED_SECRET` should always be stored as encrypted Worker secrets. `ELEVENLABS_VOICE_ID` is not secret, but it is also accepted as a secret binding for convenience. Set other non-secret overrides through Wrangler variables if needed.
+`GROQ_API_KEY`, `ELEVENLABS_API_KEY`, and `APP_SHARED_SECRET` should always be stored as encrypted Worker secrets. `ELEVENLABS_VOICE_ID` is not secret, but it is also accepted as a secret binding for convenience. Set other non-secret overrides through Wrangler variables if needed.
