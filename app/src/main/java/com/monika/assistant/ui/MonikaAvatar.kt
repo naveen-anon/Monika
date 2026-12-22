@@ -1,6 +1,7 @@
 package com.monika.assistant.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.contentTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.RepeatMode
@@ -8,9 +9,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ContentScale
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -142,14 +145,17 @@ fun MonikaAvatar(
         AnimatedContent(
             targetState = faceResource,
             transitionSpec = {
-                fadeIn(tween(180))
+                contentTransform(
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(120))
+                )
             },
             label = "monika-expression"
         ) { resource ->
             Image(
                 painter = painterResource(resource),
                 contentDescription = "Monika anime character",
-                contentScale = androidx.compose.foundation.layout.ContentScale.Fit,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .size(400.dp)
                     .offset(y = bob.dp)
