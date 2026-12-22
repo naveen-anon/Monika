@@ -34,16 +34,6 @@ import kotlin.random.Random
 /** Expressions Monika can show while she listens, thinks and replies. */
 enum class MonikaMood { IDLE, LISTENING, THINKING, HAPPY, SURPRISED }
 
-/**
- * Realistic 3D-styled Monika avatar.
- *
- * Improvements over the flat 2D sprite:
- *   * Drop shadow beneath the character for ground contact (3D depth).
- *   * Rim glow around the character for anime-style rim lighting.
- *   * Fixed image size + fade-only expression cross-fade — removes the
- *     layout jump / "glitchy lag" that scaleIn/scaleOut caused.
- *   * Slow, subtle breathing + floating motion kept lightweight.
- */
 @Composable
 fun MonikaAvatar(
     modifier: Modifier = Modifier,
@@ -51,7 +41,6 @@ fun MonikaAvatar(
 ) {
     val transition = rememberInfiniteTransition(label = "monika-avatar")
 
-    // Subtle breathing (scale). Kept slow so it doesn't churn the UI thread.
     val breathe by transition.animateFloat(
         initialValue = 1f,
         targetValue = 1.005f,
@@ -62,7 +51,6 @@ fun MonikaAvatar(
         label = "breathe"
     )
 
-    // Gentle floating (vertical bob).
     val bob by transition.animateFloat(
         initialValue = 0f,
         targetValue = -2.5f,
@@ -85,7 +73,6 @@ fun MonikaAvatar(
         }
     }
 
-    // Small, natural gestures keep the character alive even while idle.
     LaunchedEffect(Unit) {
         while (true) {
             delay(8000)
@@ -112,9 +99,6 @@ fun MonikaAvatar(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        // -----------------------------------------------------------
-        // 3D depth layer 1: ground-contact shadow beneath the character.
-        // -----------------------------------------------------------
         Box(
             Modifier
                 .size(300.dp)
@@ -135,9 +119,6 @@ fun MonikaAvatar(
                 )
         )
 
-        // -----------------------------------------------------------
-        // 3D depth layer 2: anime rim glow around the character.
-        // -----------------------------------------------------------
         Box(
             Modifier
                 .size(470.dp)
@@ -158,10 +139,6 @@ fun MonikaAvatar(
                 )
         )
 
-        // -----------------------------------------------------------
-        // Main character sprite — fixed size, fade-only cross-fade.
-        // No scaleIn/scaleOut, so expressions never jump or glitch.
-        // -----------------------------------------------------------
         AnimatedContent(
             targetState = faceResource,
             transitionSpec = {
