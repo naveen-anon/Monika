@@ -1,7 +1,7 @@
 package com.monika.assistant.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.contentTransform
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.RepeatMode
@@ -145,7 +145,7 @@ fun MonikaAvatar(
         AnimatedContent(
             targetState = faceResource,
             transitionSpec = {
-                contentTransform(
+                ContentTransform(
                     enter = fadeIn(tween(180)),
                     exit = fadeOut(tween(120))
                 )
