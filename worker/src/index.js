@@ -1,7 +1,7 @@
-const HF_CHAT_URL = "https://router.huggingface.co/v1/chat/completions";
+const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 const ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech";
 
-const DEFAULT_HF_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash";
+const DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant";
 const DEFAULT_ELEVENLABS_MODEL = "eleven_multilingual_v2";
 const DEFAULT_ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM";
 
@@ -111,7 +111,7 @@ function healthResponse(env) {
   return jsonResponse({
     status: "ok",
     configured: {
-      huggingFaceToken: isConfigured(env.HF_TOKEN),
+      groqApiKey: isConfigured(env.GROQ_API_KEY),
       elevenLabsApiKey: isConfigured(env.ELEVENLABS_API_KEY),
       appSharedSecret: isConfigured(env.APP_SHARED_SECRET),
     },
@@ -121,9 +121,9 @@ function healthResponse(env) {
 async function handleChat(request, env) {
   const payload = await readJsonObject(request);
   const { message, history } = validateChatPayload(payload);
-  const token = env.HF_TOKEN;
+  const apiKey = env.GROQ_API_KEY;
 
-  if (!isConfigured(token)) {
+  if (!isConfigured(apiKey)) {
     return errorResponse(
       "Chat service is not configured.",
       503,
@@ -131,7 +131,7 @@ async function handleChat(request, env) {
     );
   }
 
-  const model = getConfigString(env.HF_MODEL, DEFAULT_HF_MODEL);
+  const model = getConfigString(env.GROQ_MODEL, DEFAULT_GROQ_MODEL);
   const requestBody = {
     model,
     messages: [
@@ -140,17 +140,17 @@ async function handleChat(request, env) {
       { role: "user", content: message },
     ],
     temperature: 0.7,
-    max_tokens: 300,
+    max_tokens: 1024,
     stream: false,
   };
 
   let upstream;
   try {
-    upstream = await fetch(HF_CHAT_URL, {
+    upstream = await fetch(GROQ_CHAT_URL, {
       method: "POST",
       headers: {
         Accept: "application/json",
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(requestBody),
@@ -164,7 +164,7 @@ async function handleChat(request, env) {
         "upstream_timeout",
       );
     }
-    console.error("Hugging Face request failed", error?.name ?? "UnknownError");
+    console.error("Groq request failed", error?.name ?? "UnknownError");
     return errorResponse(
       "Chat service is temporarily unavailable.",
       502,
@@ -173,7 +173,7 @@ async function handleChat(request, env) {
   }
 
   if (!upstream.ok) {
-    console.error("Hugging Face request failed", upstream.status);
+    console.error("Groq request failed", upstream.status);
     return errorResponse(
       "Chat service is temporarily unavailable.",
       502,
@@ -185,7 +185,7 @@ async function handleChat(request, env) {
   try {
     responseBody = await upstream.json();
   } catch {
-    console.error("Hugging Face returned an invalid response");
+    console.error("Groq returned an invalid response");
     return errorResponse(
       "Chat service is temporarily unavailable.",
       502,
@@ -195,7 +195,7 @@ async function handleChat(request, env) {
 
   const reply = extractChatReply(responseBody);
   if (!reply) {
-    console.error("Hugging Face returned an invalid response");
+    console.error("Groq returned an invalid response");
     return errorResponse(
       "Chat service is temporarily unavailable.",
       502,

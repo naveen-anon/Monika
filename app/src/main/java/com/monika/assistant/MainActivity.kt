@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         lifecycleScope.launch {
             val reply = runCatching {
-                withContext(Dispatchers.IO) { api.groqChat(text, history) }
+                withContext(Dispatchers.IO) { api.chat(text, history) }
             }.getOrElse { error ->
                 val errorMsg = error.message ?: "Unknown error"
                 Log.e("MonikaChat", "AI chat failed: $errorMsg")

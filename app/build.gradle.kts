@@ -18,26 +18,6 @@ android {
             "APP_SHARED_SECRET",
             "\"${project.findProperty("APP_SHARED_SECRET") ?: System.getenv("APP_SHARED_SECRET") ?: ""}\""
         )
-        buildConfigField(
-            "String",
-            "ELEVENLABS_API_KEY",
-            "\"${project.findProperty("ELEVENLABS_API_KEY") ?: System.getenv("ELEVENLABS_API_KEY") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "ELEVENLABS_VOICE_ID",
-            "\"${project.findProperty("ELEVENLABS_VOICE_ID") ?: System.getenv("ELEVENLABS_VOICE_ID") ?: "21m00Tcm4TlvDq8ikWAM"}\""
-        )
-        buildConfigField(
-            "String",
-            "GROQ_API_KEY",
-            "\"${project.findProperty("GROQ_API_KEY") ?: System.getenv("GROQ_API_KEY") ?: ""}\""
-        )
-        buildConfigField(
-            "String",
-            "GROQ_MODEL",
-            "\"${project.findProperty("GROQ_MODEL") ?: System.getenv("GROQ_MODEL") ?: "llama-3.1-8b-instant"}\""
-        )
     }
 
     buildTypes {
