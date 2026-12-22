@@ -1,0 +1,8 @@
+# Matches the public Worker URL already used by the Android app.
+name = "wispy-feather-0aa1"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[observability]
+enabled = true

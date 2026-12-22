@@ -1,0 +1,30 @@
+# Android / Gradle
+*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+build/
+captures/
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+
+# Downloaded 3D character models (PMX + textures).
+# The model usage rules forbid redistribution, so these stay local only.
+# The rendered PNG avatars in app/src/main/res/drawable-nodpi/ are committed.
+mmd_models/
+tools/renders/
+*.pmx
+*.pmd
+*.vmd
+
+# Python tooling
+__pycache__/
+*.pyc
+.venv/
+
+# Cloudflare Wrangler local state
+.wrangler/
+worker/.dev.vars

@@ -21,12 +21,12 @@ android {
         buildConfigField(
             "String",
             "ELEVENLABS_API_KEY",
-            "\"sk_da8517f227d6e0169c19e42dd15152830744655ead7d3e40\""
+            "\"${project.findProperty("ELEVENLABS_API_KEY") ?: System.getenv("ELEVENLABS_API_KEY") ?: ""}\""
         )
         buildConfigField(
             "String",
             "ELEVENLABS_VOICE_ID",
-            "\"21m00Tcm4TlvDq8ikWAM\""
+            "\"${project.findProperty("ELEVENLABS_VOICE_ID") ?: System.getenv("ELEVENLABS_VOICE_ID") ?: "21m00Tcm4TlvDq8ikWAM"}\""
         )
         buildConfigField(
             "String",
