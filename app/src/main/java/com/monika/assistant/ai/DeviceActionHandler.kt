@@ -1,5 +1,6 @@
 package com.monika.assistant.ai
 
+import android.app.SearchManager
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -10,8 +11,10 @@ import android.database.Cursor
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.telecom.TelecomManager
@@ -30,6 +33,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val cameraManager: CameraManager? =
         context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+    private val mediaPlayer: MediaPlayer = MediaPlayer()
 
     /**
      * Dispatches a parsed [IntentResult.Action] to the appropriate handler.
@@ -61,6 +65,18 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
             "answer_call" -> answerCall()
             "end_call" -> endCall()
+            "search_photos" -> {
+                val query = actionResult.args["query"] ?: ""
+                val results = searchPhotos(query)
+                DeviceActionResult(
+                    success = true,
+                    message = "Found ${results.size} photo(s) matching '$query'."
+                )
+            }
+            "play_music" -> {
+                val query = actionResult.args["query"] ?: ""
+                playMusic(query)
+            }
             else -> DeviceActionResult(
                 success = false,
                 message = "Unknown action: ${actionResult.action}"
@@ -466,7 +482,150 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             )
         }
     }
+
+    // ==================================================================
+    // Phase D: Photos and music
+    // ==================================================================
+
+    /**
+     * search_photos — query MediaStore by filename and date.
+     * Requires READ_MEDIA_IMAGES (API 33+) or READ_EXTERNAL_STORAGE (below API 33).
+     * Content search (ML Kit labeling) is NOT implemented here — no upload,
+     * on-device only, cached labels. See spec section 1.
+     */
+    fun searchPhotos(query: String): List<PhotoInfo> {
+        val photos = mutableListOf<PhotoInfo>()
+
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.DATE_TAKEN,
+            MediaStore.Images.Media.DATA
+        )
+
+        val selection: String?
+        val selectionArgs: Array<String>?
+        if (query.isNotBlank()) {
+            selection = "${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?"
+            selectionArgs = arrayOf("%$query%")
+        } else {
+            selection = null
+            selectionArgs = null
+        }
+
+        val sortOrder = "${MediaStore.Images.Media.DATE_TAKEN} DESC"
+
+        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+
+        context.contentResolver.query(
+            uri,
+            projection,
+            selection,
+            selectionArgs,
+            sortOrder
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+            val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
+
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(idCol)
+                val name = cursor.getString(nameCol)
+                val dateTaken = cursor.getLong(dateCol)
+                val contentUri = Uri.withAppendedPath(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    id
+                )
+                photos.add(PhotoInfo(id, name, contentUri, dateTaken))
+            }
+        }
+        return photos
+    }
+
+    /**
+     * play_music — search local MediaStore.Audio and play with MediaPlayer.
+     * For streaming apps, uses INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.
+     */
+    fun playMusic(query: String): DeviceActionResult {
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.DATA
+        )
+        val selection = "${MediaStore.Audio.Media.DISPLAY_NAME} LIKE ? OR ${MediaStore.Audio.Media.ARTIST} LIKE ?"
+        val selectionArgs = arrayOf("%$query%", "%$query%")
+
+        context.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            "${MediaStore.Audio.Media.DISPLAY_NAME} ASC"
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val id = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID))
+                val name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME))
+                val contentUri = Uri.withAppendedPath(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    id
+                )
+
+                try {
+                    mediaPlayer.reset()
+                    mediaPlayer.setDataSource(context, contentUri)
+                    mediaPlayer.prepare()
+                    mediaPlayer.start()
+                    return DeviceActionResult(
+                        success = true,
+                        message = "Playing: $name"
+                    )
+                } catch (e: Exception) {
+                    return DeviceActionResult(
+                        success = false,
+                        message = "Could not play $name: ${e.message}"
+                    )
+                }
+            }
+        }
+
+        // No local match — try streaming app intent
+        try {
+            val streamIntent = Intent(Intent.ACTION_MEDIA_PLAY_FROM_SEARCH)
+            streamIntent.putExtra(SearchManager.QUERY, query)
+            activity.startActivity(streamIntent)
+            return DeviceActionResult(
+                success = true,
+                message = "Searching for '$query' in music apps."
+            )
+        } catch (e: Exception) {
+            return DeviceActionResult(
+                success = false,
+                message = "No music found for '$query' and no streaming app available."
+            )
+        }
+    }
+
+    /**
+     * Releases the MediaPlayer when the activity is destroyed.
+     */
+    fun release() {
+        mediaPlayer.release()
+    }
 }
+
+/**
+ * Photo info returned by searchPhotos.
+ */
+data class PhotoInfo(
+    val id: String,
+    val name: String,
+    val contentUri: Uri,
+    val dateTaken: Long
+)
 
 /**
  * Contact info returned by searchContacts.
