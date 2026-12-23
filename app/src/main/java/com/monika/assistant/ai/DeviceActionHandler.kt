@@ -77,6 +77,14 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
                 val query = actionResult.args["query"] ?: ""
                 playMusic(query)
             }
+            "search_web" -> {
+                val query = actionResult.args["query"] ?: ""
+                searchWeb(query)
+            }
+            "search_store" -> {
+                val query = actionResult.args["query"] ?: ""
+                searchStore(query)
+            }
             else -> DeviceActionResult(
                 success = false,
                 message = "Unknown action: ${actionResult.action}"
@@ -614,6 +622,45 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
      */
     fun release() {
         mediaPlayer.release()
+    }
+
+    // ==================================================================
+    // Phase E: Web and shopping
+    // ==================================================================
+
+    /**
+     * search_web — open a web search URL via ACTION_VIEW.
+     * Lets the user pick their preferred browser.
+     */
+    fun searchWeb(query: String): DeviceActionResult {
+        val encodedQuery = Uri.encode(query)
+        val url = "https://www.google.com/search?q=$encodedQuery"
+        return openUrl(url, "web search")
+    }
+
+    /**
+     * search_store — open a shopping search URL via ACTION_VIEW.
+     * Lets the user pick their preferred store app/browser.
+     */
+    fun searchStore(query: String): DeviceActionResult {
+        val encodedQuery = Uri.encode(query)
+        // Multiple store options — user can pick via intent chooser
+        val url = "https://www.google.com/search?tbm=shop&q=$encodedQuery"
+        return openUrl(url, "shopping search")
+    }
+
+    private fun openUrl(url: String, label: String): DeviceActionResult {
+        val intent = Intent(Intent.ACTION_VIEW).setData(Uri.parse(url))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+            return DeviceActionResult(success = true, message = "Opening $label.")
+        } catch (e: Exception) {
+            return DeviceActionResult(
+                success = false,
+                message = "Could not open $label: ${e.message}"
+            )
+        }
     }
 }
 
