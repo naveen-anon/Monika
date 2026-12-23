@@ -17,12 +17,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.core.content.ContextCompat
 import com.monika.assistant.ai.ChatHistoryItem
 import com.monika.assistant.ai.DeviceActionHandler
 import com.monika.assistant.ai.IntentParser
+import com.monika.assistant.ai.IntentParser.IntentResult
 import com.monika.assistant.ai.MonikaApiClient
 import com.monika.assistant.ui.MonikaHomeScreen
+import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
@@ -90,10 +94,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
             val preferred = when (Locale.getDefault().language) {
-                "hi" -> android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI
-                else -> android.speech.tts.TextToSpeech.Engine.LANGUAGE_ENGLISH_US
+                "hi" -> TextToSpeech.Engine.LANGUAGE_HINDI
+                else -> TextToSpeech.Engine.LANGUAGE_ENGLISH_US
             }
-            tts?.language = android.speech.tts.Locale(getLanguageCode(preferred), getCountryCode(preferred))
+            tts?.language = Locale(getLanguageCode(preferred), getCountryCode(preferred))
             tts?.setSpeechRate(0.96f)
             tts?.setPitch(1.08f)
             selectFemaleVoice()
@@ -102,14 +106,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun getLanguageCode(lang: String): String {
         return when (lang) {
-            android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI -> "hi"
+            TextToSpeech.Engine.LANGUAGE_HINDI -> "hi"
             else -> "en"
         }
     }
 
     private fun getCountryCode(lang: String): String {
         return when (lang) {
-            android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI -> "IN"
+            TextToSpeech.Engine.LANGUAGE_HINDI -> "IN"
             else -> "US"
         }
     }
@@ -263,17 +267,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     fun handleDeviceActionJson(rawJson: String): String {
         val result = intentParser.parse(rawJson)
         return when (result) {
-            is IntentParser.IntentResult.Action -> {
+            is IntentResult.Action -> {
                 val actionResult = deviceActionHandler.handle(result)
-                if (actionResult.requiresConfirmation) {
-                    // Confirmation handled by caller via UI dialog
-                    actionResult.message
-                } else {
-                    actionResult.message
-                }
+                actionResult.message
             }
-            is IntentParser.IntentResult.ReplyOnly -> result.reply
-            is IntentParser.IntentResult.Error -> result.message
+            is IntentResult.ReplyOnly -> result.reply
+            is IntentResult.Error -> result.message
         }
     }
 

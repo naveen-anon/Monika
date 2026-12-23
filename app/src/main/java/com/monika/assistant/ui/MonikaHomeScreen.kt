@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,23 +81,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.layer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.FloatProp
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import com.monika.assistant.ChatMessage
 import com.monika.assistant.R
 import kotlinx.coroutines.delay
-import android.os.Build
-import android.view.View
-import android.os.HapticFeedbackConstants
 
 internal val Bg = Color(0xFF05070A)
 internal val CardBg = Color(0xFF0F172A).copy(alpha = 0.35f)
@@ -296,13 +293,10 @@ private fun HomeContent(
 }
 
 // -----------------------------------------------------------
-// Liquid Glass Card - iPhone-style translucent card
-// Uses RenderEffect blur on API 31+, translucent fallback below
+// Liquid Glass Card - translucent card
 // -----------------------------------------------------------
 @Composable
 private fun GlassCard(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val isApi31 = Build.VERSION.SDK_INT >= 31
     Box(
         Modifier
             .fillMaxWidth()
@@ -313,58 +307,7 @@ private fun GlassCard(content: @Composable () -> Unit) {
                 Color.White.copy(alpha = 0.18f),
                 RoundedCornerShape(20.dp)
             )
-            .then(
-                if (isApi31) {
-                    Modifier
-                        .layer {
-                            renderEffect = android.graphics.RenderEffect.createBlurRenderEffect(
-                                8f, 8f, android.graphics.Shader.TileMode.DECAL
-                            )
-                        }
-                } else {
-                    Modifier
-                }
-            )
             .padding(16.dp)
-    ) { content() }
-}
-
-// -----------------------------------------------------------
-// Liquid Glass Input Bar - top bar / input bar translucent surface
-// -----------------------------------------------------------
-@Composable
-private fun LiquidGlassInputBar(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val isApi31 = Build.VERSION.SDK_INT >= 31
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.40f),
-                        Color.Black.copy(alpha = 0.20f)
-                    )
-                )
-            )
-            .border(
-                1.dp,
-                Color.White.copy(alpha = 0.25f),
-                RoundedCornerShape(16.dp)
-            )
-            .then(
-                if (isApi31) {
-                    Modifier
-                        .layer {
-                            renderEffect = android.graphics.RenderEffect.createBlurRenderEffect(
-                                12f, 12f, android.graphics.Shader.TileMode.DECAL
-                            )
-                        }
-                } else {
-                    Modifier
-                }
-            )
-            .padding(12.dp)
     ) { content() }
 }
 
@@ -527,7 +470,7 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
         Box(contentAlignment = Alignment.Center) {
             Box(
                 Modifier
-                    .size((116 * pulse).dp)
+                    .size((116f * pulse).dp)
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
@@ -558,7 +501,7 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
                 Icon(
                     Icons.Filled.Mic,
                     contentDescription = if (listening) "Stop listening" else "Talk to Monika",
-                    tint = Color.White,
+                    tint = if (listening) Purple else Cyan,
                     modifier = Modifier.size(34.dp)
                 )
             }
@@ -1339,83 +1282,69 @@ private fun ChatScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // -----------------------------------------------------------
-        // Liquid Glass Input Bar with voice as trailing action
-        // Round mic icon REMOVED from BottomBar — voice lives here
-        // -----------------------------------------------------------
-        LiquidGlassInputBar {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f),
-                    maxLines = 4,
-                    placeholder = { Text("Message Monika…", color = TextDim.copy(alpha = 0.8f)) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = TextMain,
-                        unfocusedTextColor = TextMain,
-                        focusedBorderColor = Cyan,
-                        unfocusedBorderColor = Cyan.copy(alpha = 0.35f),
-                        cursorColor = Cyan
-                    )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                maxLines = 4,
+                placeholder = { Text("Message Monika…", color = TextDim.copy(alpha = 0.8f)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = TextMain,
+                    unfocusedTextColor = TextMain,
+                    focusedBorderColor = Cyan,
+                    unfocusedBorderColor = Cyan.copy(alpha = 0.35f),
+                    cursorColor = Cyan
                 )
-                // Voice input as trailing action — no circular FAB, just a pill button
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            if (draft.isNotBlank()) Cyan else Color(0xFF1E293B)
-                        )
-                        .clickable(enabled = draft.isNotBlank()) {
-                            val text = draft.trim()
-                            if (text.isNotEmpty()) {
-                                onSend(text)
-                                draft = ""
-                                hapticClick()
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Send, contentDescription = "Send", tint = Color.White)
-                }
-                // Voice input — trailing pill button inside input bar
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(Cyan.copy(0.20f), Purple.copy(0.20f))
-                            )
-                        )
-                        .border(
-                            1.dp,
-                            if (listening) Purple.copy(alpha = 0.8f) else Cyan.copy(alpha = 0.4f),
-                            RoundedCornerShape(22.dp)
-                        )
-                        .clickable(onClick = onTalk),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.Mic,
-                        contentDescription = if (listening) "Stop listening" else "Voice input",
-                        tint = if (listening) Purple else Cyan,
-                        modifier = Modifier.size(24.dp)
+            )
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        if (draft.isNotBlank()) Cyan else Color(0xFF1E293B)
                     )
-                }
+                    .clickable(enabled = draft.isNotBlank()) {
+                        val text = draft.trim()
+                        if (text.isNotEmpty()) {
+                            onSend(text)
+                            draft = ""
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Send, contentDescription = "Send", tint = Color.White)
+            }
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Cyan.copy(0.20f), Purple.copy(0.20f))
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        if (listening) Purple.copy(alpha = 0.8f) else Cyan.copy(alpha = 0.4f),
+                        RoundedCornerShape(22.dp)
+                    )
+                    .clickable(onClick = onTalk),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Mic,
+                    contentDescription = "Voice input",
+                    tint = if (listening) Purple else Cyan,
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
     }
-}
-
-private fun hapticClick() {
-    val view = LocalView.current
-    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 }
 
 @Composable
@@ -1449,7 +1378,6 @@ private fun BottomBar(
     onTools: () -> Unit,
     onProfile: () -> Unit
 ) {
-    // Round mic icon FAB removed — voice input now lives inside ChatScreen input bar
     Row(
         Modifier
             .fillMaxWidth()

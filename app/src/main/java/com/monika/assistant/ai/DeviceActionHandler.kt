@@ -1,9 +1,7 @@
 package com.monika.assistant.ai
 
-import android.app.SearchManager
 import android.app.Activity
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -39,7 +37,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
      * Dispatches a parsed [IntentResult.Action] to the appropriate handler.
      * Returns a [DeviceActionResult] describing the outcome.
      */
-    fun handle(actionResult: IntentParser.IntentResult.Action): DeviceActionResult {
+    fun handle(actionResult: IntentResult.Action): DeviceActionResult {
         return when (actionResult.action) {
             "open_app" -> openApp(actionResult.args)
             "toggle_torch" -> toggleTorch()
@@ -101,10 +99,8 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             return DeviceActionResult(success = false, message = "No app name specified.")
         }
 
-        // Try exact package name first
         var launchIntent: Intent? = packageManager.getLaunchIntentForPackage(packageName.trim())
         if (launchIntent == null) {
-            // Fall back to searching by app name via intent query
             val queryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_LAUNCHER)
             val candidates = packageManager.queryIntentActivities(queryIntent, 0)
             for (info in candidates) {
@@ -135,7 +131,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     }
 
     // ------------------------------------------------------------------
-    // toggle_torch — CameraManager.setTorchMode
+    // toggle_torch — CameraManager
     // No camera permission needed on API 23+ (minSdk 26)
     // ------------------------------------------------------------------
     private fun toggleTorch(): DeviceActionResult {
@@ -151,7 +147,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             )
         }
 
-        // Use the first rear-facing camera if available
         var torchCameraId: String? = null
         for (id in cameraIdList) {
             try {
@@ -170,7 +165,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
 
         try {
-            val current = cameraManager!!.getTorchMode(torchCameraId!!)
+            val current = cameraManager!!.torchMode(torchCameraId!!)
             cameraManager!!.setTorchMode(torchCameraId, !current)
             return DeviceActionResult(
                 success = true,
@@ -197,7 +192,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             "down" -> (current - 5).coerceAtLeast(0)
             "mute" -> 0
             else -> {
-                // Try to parse as absolute level
                 args["level"]?.toIntOrNull()?.let { level ->
                     level.coerceIn(0, maxVolume)
                 } ?: return DeviceActionResult(
@@ -223,8 +217,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             return DeviceActionResult(
                 success = false,
                 message = "Brightness control needs WRITE_SETTINGS permission. " +
-                    "Grant it in Settings → Apps → Monika → Modify system settings.",
-                requiresConfirmation = false
+                    "Grant it in Settings → Apps → Monika → Modify system settings."
             )
         }
 
@@ -272,23 +265,16 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
                 )
             }
         } else {
-            // Fallback: open main settings page
             val intent = Intent(Settings.ACTION_SETTINGS)
             activity.startActivity(intent)
             return DeviceActionResult(success = true, message = "Opening settings.")
         }
     }
 
-    /**
-     * Checks whether WRITE_SETTINGS permission is granted.
-     */
     fun canWriteSettings(): Boolean {
         return Settings.System.canWrite(context)
     }
 
-    /**
-     * Returns an intent to request WRITE_SETTINGS from the user.
-     */
     fun requestWriteSettingsIntent(): Intent {
         return Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).setData(
             Uri.parse("package:${context.packageName}")
@@ -299,10 +285,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     // Phase C: Contacts and calls
     // ==================================================================
 
-    /**
-     * search_contacts — query ContactsContract by name, return matching contacts.
-     * Requires READ_CONTACTS permission (requested at runtime by caller).
-     */
     fun searchContacts(query: String): List<ContactInfo> {
         val contacts = mutableListOf<ContactInfo>()
         if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
@@ -350,10 +332,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         return contacts
     }
 
-    /**
-     * call_contact — dial a contact's phone number.
-     * Uses ACTION_DIAL by default. ACTION_CALL only after user confirmation.
-     */
     fun callContact(phoneNumber: String, useDirectCall: Boolean = false): DeviceActionResult {
         val number = phoneNumber.trim()
         if (number.isEmpty()) {
@@ -361,7 +339,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
 
         val intent = if (useDirectCall) {
-            // ACTION_CALL requires CALL_PHONE permission and user confirmation
             if (context.checkSelfPermission(android.Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
                 return DeviceActionResult(
                     success = false,
@@ -370,7 +347,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
             Intent(Intent.ACTION_CALL).setData(Uri.parse("tel:$number"))
         } else {
-            // ACTION_DIAL — no permission needed, user confirms in dialer
             Intent(Intent.ACTION_DIAL).setData(Uri.parse("tel:$number"))
         }
 
@@ -388,18 +364,10 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    /**
-     * dial_number — dial a raw phone number via ACTION_DIAL (user confirms).
-     * No permission needed.
-     */
     fun dialNumber(phoneNumber: String): DeviceActionResult {
         return callContact(phoneNumber, useDirectCall = false)
     }
 
-    /**
-     * answer_call — answer an incoming call via TelecomManager.
-     * Capability-gated: only works if this app is the default phone app.
-     */
     fun answerCall(): DeviceActionResult {
         val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
         if (telecomManager == null) {
@@ -433,10 +401,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    /**
-     * end_call — end an active call via TelecomManager.
-     * Capability-gated: only works if this app is the default phone app.
-     */
     fun endCall(): DeviceActionResult {
         val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
         if (telecomManager == null) {
@@ -470,9 +434,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    /**
-     * WhatsApp calls are unsupported by Android. Offer to open WhatsApp chat instead.
-     */
     fun openWhatsAppChat(phoneNumber: String): DeviceActionResult {
         val cleanNumber = phoneNumber.replace(Regex("[^0-9+]"), "")
         val waUrl = "https://wa.me/$cleanNumber"
@@ -495,12 +456,40 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     // Phase D: Photos and music
     // ==================================================================
 
-    /**
-     * search_photos — query MediaStore by filename and date.
-     * Requires READ_MEDIA_IMAGES (API 33+) or READ_EXTERNAL_STORAGE (below API 33).
-     * Content search (ML Kit labeling) is NOT implemented here — no upload,
-     * on-device only, cached labels. See spec section 1.
-     */
+    fun release() {
+        mediaPlayer.release()
+    }
+
+    // ==================================================================
+    // Phase E: Web and shopping
+    // ==================================================================
+
+    fun searchWeb(query: String): DeviceActionResult {
+        val encodedQuery = Uri.encode(query)
+        val url = "https://www.google.com/search?q=$encodedQuery"
+        return openUrl(url, "web search")
+    }
+
+    fun searchStore(query: String): DeviceActionResult {
+        val encodedQuery = Uri.encode(query)
+        val url = "https://www.google.com/search?tbm=shop&q=$encodedQuery"
+        return openUrl(url, "shopping search")
+    }
+
+    private fun openUrl(url: String, label: String): DeviceActionResult {
+        val intent = Intent(Intent.ACTION_VIEW).setData(Uri.parse(url))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+            return DeviceActionResult(success = true, message = "Opening $label.")
+        } catch (e: Exception) {
+            return DeviceActionResult(
+                success = false,
+                message = "Could not open $label: ${e.message}"
+            )
+        }
+    }
+
     fun searchPhotos(query: String): List<PhotoInfo> {
         val photos = mutableListOf<PhotoInfo>()
 
@@ -523,14 +512,8 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
 
         val sortOrder = "${MediaStore.Images.Media.DATE_TAKEN} DESC"
 
-        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        }
-
         context.contentResolver.query(
-            uri,
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             projection,
             selection,
             selectionArgs,
@@ -554,10 +537,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         return photos
     }
 
-    /**
-     * play_music — search local MediaStore.Audio and play with MediaPlayer.
-     * For streaming apps, uses INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.
-     */
     fun playMusic(query: String): DeviceActionResult {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -600,9 +579,8 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
         }
 
-        // No local match — try streaming app intent
         try {
-            val streamIntent = Intent(Intent.ACTION_MEDIA_PLAY_FROM_SEARCH)
+            val streamIntent = Intent(SearchManager.ACTION_MEDIA_PLAY_FROM_SEARCH)
             streamIntent.putExtra(SearchManager.QUERY, query)
             activity.startActivity(streamIntent)
             return DeviceActionResult(
@@ -617,52 +595,19 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    /**
-     * Releases the MediaPlayer when the activity is destroyed.
-     */
     fun release() {
         mediaPlayer.release()
     }
-
-    // ==================================================================
-    // Phase E: Web and shopping
-    // ==================================================================
-
-    /**
-     * search_web — open a web search URL via ACTION_VIEW.
-     * Lets the user pick their preferred browser.
-     */
-    fun searchWeb(query: String): DeviceActionResult {
-        val encodedQuery = Uri.encode(query)
-        val url = "https://www.google.com/search?q=$encodedQuery"
-        return openUrl(url, "web search")
-    }
-
-    /**
-     * search_store — open a shopping search URL via ACTION_VIEW.
-     * Lets the user pick their preferred store app/browser.
-     */
-    fun searchStore(query: String): DeviceActionResult {
-        val encodedQuery = Uri.encode(query)
-        // Multiple store options — user can pick via intent chooser
-        val url = "https://www.google.com/search?tbm=shop&q=$encodedQuery"
-        return openUrl(url, "shopping search")
-    }
-
-    private fun openUrl(url: String, label: String): DeviceActionResult {
-        val intent = Intent(Intent.ACTION_VIEW).setData(Uri.parse(url))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(intent)
-            return DeviceActionResult(success = true, message = "Opening $label.")
-        } catch (e: Exception) {
-            return DeviceActionResult(
-                success = false,
-                message = "Could not open $label: ${e.message}"
-            )
-        }
-    }
 }
+
+/**
+ * Contact info returned by searchContacts.
+ */
+data class ContactInfo(
+    val id: String,
+    val name: String,
+    val phoneNumber: String?
+)
 
 /**
  * Photo info returned by searchPhotos.
@@ -672,13 +617,4 @@ data class PhotoInfo(
     val name: String,
     val contentUri: Uri,
     val dateTaken: Long
-)
-
-/**
- * Contact info returned by searchContacts.
- */
-data class ContactInfo(
-    val id: String,
-    val name: String,
-    val phoneNumber: String?
 )
