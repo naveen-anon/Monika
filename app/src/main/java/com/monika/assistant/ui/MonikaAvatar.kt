@@ -36,6 +36,15 @@ import kotlin.random.Random
 /** Expressions Monika can show while she listens, thinks and replies. */
 enum class MonikaMood { IDLE, LISTENING, THINKING, HAPPY, SURPRISED }
 
+/**
+ * Real 3D Anime Monika Avatar.
+ *
+ * Liquid glass + iPhone-style UX:
+ *   * Multi-layer depth: outline stroke, cel shadow, rim glow, ground contact
+ *   * Semi-transparent glass container behind character
+ *   * Anime-style floating + breathing with subtle parallax
+ *   * Smooth expression cross-fades without layout jumps
+ */
 @Composable
 fun MonikaAvatar(
     modifier: Modifier = Modifier,
@@ -43,21 +52,23 @@ fun MonikaAvatar(
 ) {
     val transition = rememberInfiniteTransition(label = "monika-avatar")
 
+    // Subtle breathing (scale up/down slowly)
     val breathe by transition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.005f,
+        targetValue = 1.02f,
         animationSpec = infiniteRepeatable(
-            animation = tween(3200, easing = FastOutSlowInEasing),
+            animation = tween(4000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "breathe"
     )
 
+    // Gentle floating bob
     val bob by transition.animateFloat(
         initialValue = 0f,
-        targetValue = -2.5f,
+        targetValue = -6f,
         animationSpec = infiniteRepeatable(
-            animation = tween(3200, easing = FastOutSlowInEasing),
+            animation = tween(4000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "bob"
@@ -68,22 +79,22 @@ fun MonikaAvatar(
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(Random.nextInt(3000, 6000).toLong())
+            delay(Random.nextInt(3000, 7000).toLong())
             blinking = true
-            delay(100)
+            delay(120)
             blinking = false
         }
     }
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(8000)
+            delay(9000)
             gesture = R.drawable.monika_talk
-            delay(1100)
+            delay(1200)
             gesture = R.drawable.monika_happy
             delay(1000)
             gesture = null
-            delay(5000)
+            delay(6000)
         }
     }
 
@@ -101,58 +112,120 @@ fun MonikaAvatar(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
+        // -----------------------------------------------------------
+        // Layer 0: Liquid glass background container (iPhone-style)
+        // -----------------------------------------------------------
         Box(
             Modifier
-                .size(300.dp)
+                .size(520.dp)
+                .offset(y = (bob - 10).dp)
+                .graphicsLayer {
+                    scaleX = breathe * 0.98f
+                    scaleY = breathe * 0.98f
+                    alpha = 0.85f
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.12f),
+                            Color.White.copy(alpha = 0.04f)
+                        )
+                    )
+                )
+                .border(
+                    1.5.dp,
+                    Color.White.copy(alpha = 0.35f),
+                    shape = androidx.compose.foundation.layout.RoundedCornerShape(40.dp)
+                )
+        )
+
+        // -----------------------------------------------------------
+        // Layer 1: Deep ground-contact shadow (3D anchor)
+        // -----------------------------------------------------------
+        Box(
+            Modifier
+                .size(320.dp)
                 .align(Alignment.BottomCenter)
-                .offset(y = (10 + bob).dp)
+                .offset(y = (14 + bob).dp)
                 .graphicsLayer {
                     scaleX = breathe
-                    alpha = 0.45f
+                    alpha = 0.50f
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.55f),
+                            Color.Black.copy(alpha = 0.60f),
                             Color.Black.copy(alpha = 0.0f)
                         ),
                     )
                 )
         )
 
+        // -----------------------------------------------------------
+        // Layer 2: Anime cel shadow behind character (depth)
+        // -----------------------------------------------------------
         Box(
             Modifier
-                .size(470.dp)
-                .offset(y = (bob - 8).dp)
+                .size(420.dp)
+                .offset(y = (bob - 4).dp)
                 .graphicsLayer {
-                    scaleX = breathe * 1.03f
-                    scaleY = breathe * 1.03f
-                    alpha = 0.20f
+                    scaleX = breathe * 1.01f
+                    scaleY = breathe * 1.01f
+                    alpha = 0.35f
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF00D4FF).copy(alpha = 0.40f),
+                            Color(0xFF000000).copy(alpha = 0.45f),
                             Color.Transparent
                         ),
                     )
                 )
         )
 
+        // -----------------------------------------------------------
+        // Layer 3: Strong anime rim glow (cyan/pink)
+        // -----------------------------------------------------------
+        Box(
+            Modifier
+                .size(480.dp)
+                .offset(y = (bob - 12).dp)
+                .graphicsLayer {
+                    scaleX = breathe * 1.05f
+                    scaleY = breathe * 1.05f
+                    alpha = 0.30f
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+                .background(
+                    Brush.sweepGradient(
+                        colors = listOf(
+                            Color(0xFF00D4FF).copy(alpha = 0.50f),
+                            Color(0xFFFF00FF).copy(alpha = 0.35f),
+                            Color(0xFF00D4FF).copy(alpha = 0.50f)
+                        ),
+                        center = Alignment.Center
+                    )
+                )
+        )
+
+        // -----------------------------------------------------------
+        // Layer 4: Main anime character sprite (fixed size, no layout jump)
+        // -----------------------------------------------------------
         AnimatedContent(
             targetState = faceResource,
             transitionSpec = {
-                fadeIn(tween(180)).togetherWith(fadeOut(tween(120)))
+                fadeIn(tween(200)) + fadeOut(tween(140))
             },
             label = "monika-expression"
         ) { resource ->
             Image(
                 painter = painterResource(resource),
-                contentDescription = "Monika anime character",
+                contentDescription = "Monika real anime character",
                 modifier = Modifier
-                    .size(400.dp)
+                    .size(420.dp)
                     .offset(y = bob.dp)
                     .graphicsLayer {
                         scaleX = breathe

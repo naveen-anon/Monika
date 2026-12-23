@@ -6,7 +6,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -91,14 +90,14 @@ import androidx.compose.ui.unit.sp
 import com.monika.assistant.ChatMessage
 import kotlinx.coroutines.delay
 
-internal val Bg = Color(0xFF070B14)
-internal val CardBg = Color(0xE6121A2E)
+internal val Bg = Color(0xFF05070A)
+internal val CardBg = Color(0xFF0F172A).copy(alpha = 0.35f)
 internal val Cyan = Color(0xFF00D4FF)
 internal val Purple = Color(0xFF8B5CFF)
 internal val Green = Color(0xFF22E6A6)
 internal val Orange = Color(0xFFFFA64D)
-internal val TextMain = Color(0xFFE8F4FF)
-internal val TextDim = Color(0xFF8BA3C7)
+internal val TextMain = Color(0xFFF8FAFC)
+internal val TextDim = Color(0xFF94A3B8)
 
 private enum class AppSection { HOME, TOOLS, PROFILE }
 
@@ -119,9 +118,7 @@ fun MonikaHomeScreen(
     onToolPrompt: (String) -> Unit,
     onVoiceEnabledChange: (Boolean) -> Unit,
     onTestVoice: () -> Unit,
-    onClearChat: () -> Unit,
-    onTools: () -> Unit,
-    onProfile: () -> Unit
+    onClearChat: () -> Unit
 ) {
     var sectionName by rememberSaveable { mutableStateOf(AppSection.HOME.name) }
     val section = AppSection.valueOf(sectionName)
@@ -174,7 +171,7 @@ private fun HomeContent(
     var devices by remember {
         mutableStateOf(
             listOf(
-                Device("This phone", "Connected", Icons.Filled.PhoneAndroid, true),
+                Device("This Phone", "Connected", Icons.Filled.PhoneAndroid, true),
                 Device("AI Earbuds", "100%", Icons.Filled.Headset, true),
                 Device("Smart Watch", "85%", Icons.Filled.Watch, true),
                 Device("Laptop Pro", "Offline", Icons.Filled.Laptop, false)
@@ -185,14 +182,22 @@ private fun HomeContent(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1020))))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Bg,
+                        Color(0xFF0B1020),
+                        Color(0xFF0A1020)
+                    )
+                )
+            )
     ) {
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { GreetingCard(userName) }
             item { CharacterHero(listening, statusLine, userName) }
@@ -274,21 +279,63 @@ private fun HomeContent(
     }
 }
 
+// -----------------------------------------------------------
+// Liquid Glass Card - iPhone-style translucent card
+// -----------------------------------------------------------
 @Composable
 private fun GlassCard(content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(CardBg)
-            .border(1.dp, Cyan.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.18f),
+                RoundedCornerShape(20.dp)
+            )
             .padding(16.dp)
+    ) { content() }
+}
+
+// -----------------------------------------------------------
+// Liquid Glass Button
+// -----------------------------------------------------------
+@Composable
+private fun GlassButton(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.15f),
+                        Color.White.copy(alpha = 0.05f)
+                    )
+                )
+            )
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.25f),
+                RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onClick)
     ) { content() }
 }
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    Text(
+        text,
+        color = TextMain,
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.sp,
+        modifier = Modifier.padding(bottom = 4.dp)
+    )
 }
 
 @Composable
@@ -298,13 +345,13 @@ private fun GreetingCard(name: String) {
             Text(
                 "Hello, $name",
                 color = TextMain,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "Your anime AI companion is online and ready.",
-                color = TextDim,
+                "Your anime AI companion is online.",
+                color = TextDim.copy(alpha = 0.9f),
                 fontSize = 14.sp
             )
         }
@@ -335,16 +382,33 @@ private fun CharacterHero(listening: Boolean, statusLine: String, userName: Stri
     ) {
         Box(
             Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(Cyan.copy(alpha = 0.12f))
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Cyan.copy(alpha = 0.25f),
+                            Purple.copy(alpha = 0.15f)
+                        )
+                    )
+                )
+                .border(
+                    1.dp,
+                    Cyan.copy(alpha = 0.35f),
+                    RoundedCornerShape(12.dp)
+                )
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            Text("FULL-BODY LIVE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "LIVE ANIME 3D",
+                color = Cyan,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
 
+        Spacer(Modifier.height(8.dp))
+        MonikaAvatar(mood = mood, modifier = Modifier.fillMaxWidth().height(460.dp))
         Spacer(Modifier.height(4.dp))
-        MonikaAvatar(mood = mood, modifier = Modifier.fillMaxWidth().height(430.dp))
-        Spacer(Modifier.height(2.dp))
 
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -362,7 +426,7 @@ private fun CharacterHero(listening: Boolean, statusLine: String, userName: Stri
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Text(statusLine, color = TextDim, fontSize = 12.sp)
+                    Text(statusLine, color = TextDim.copy(alpha = 0.9f), fontSize = 12.sp)
                 }
             }
         }
@@ -385,9 +449,9 @@ private fun ChatPreviewCard(recent: List<ChatMessage>, onOpenChat: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onOpenChat)
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -406,8 +470,8 @@ private fun ChatPreviewCard(recent: List<ChatMessage>, onOpenChat: () -> Unit) {
 private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "mic-pulse")
     val pulse by transition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.08f,
+        initialValue = 0.9f,
+        targetValue = 1.1f,
         animationSpec = infiniteRepeatable(
             animation = tween(1100, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -422,12 +486,12 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
         Box(contentAlignment = Alignment.Center) {
             Box(
                 Modifier
-                    .size((112 * pulse).dp)
+                    .size((116 * pulse).dp)
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
                             listOf(
-                                (if (listening) Purple else Cyan).copy(alpha = 0.28f),
+                                (if (listening) Purple else Cyan).copy(alpha = 0.30f),
                                 Color.Transparent
                             )
                         )
@@ -439,10 +503,14 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
-                            listOf(if (listening) Purple else Cyan, Color(0xFF0A1020))
+                            listOf(if (listening) Purple else Cyan, Color.Transparent)
                         )
                     )
-                    .border(2.dp, Cyan.copy(alpha = 0.75f), CircleShape)
+                    .border(
+                        2.dp,
+                        if (listening) Purple.copy(alpha = 0.85f) else Cyan.copy(alpha = 0.85f),
+                        CircleShape
+                    )
                     .clickable(onClick = onTalk),
                 contentAlignment = Alignment.Center
             ) {
@@ -456,8 +524,8 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (listening) "Listening… tap to stop" else "Tap to speak · Say Hey Moni or Monika",
-            color = TextDim,
+            if (listening) "Listening… tap to stop" else "Tap to speak · Hey Moni / Monika",
+            color = TextDim.copy(alpha = 0.9f),
             fontSize = 12.sp,
             textAlign = TextAlign.Center
         )
@@ -479,32 +547,32 @@ private fun WeatherCard(onClick: () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick)
         ) {
-            Text("WEATHER", color = TextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
+            Text("WEATHER", color = TextDim.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("24°", color = TextMain, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.Filled.Cloud, contentDescription = null, tint = Cyan)
+                Text("24°", color = TextMain, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Icon(Icons.Filled.Cloud, contentDescription = null, tint = Cyan.copy(alpha = 0.9f))
             }
-            Text("Partly Cloudy", color = TextDim, fontSize = 11.sp)
-            Spacer(Modifier.height(10.dp))
+            Text("Partly Cloudy", color = TextDim.copy(alpha = 0.9f), fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 forecast.forEach { day ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(day.day, color = TextDim, fontSize = 9.sp)
+                        Text(day.day, color = TextDim.copy(alpha = 0.8f), fontSize = 9.sp)
                         Icon(
                             day.icon,
                             contentDescription = null,
                             tint = Cyan.copy(alpha = 0.8f),
                             modifier = Modifier.size(14.dp)
                         )
-                        Text("${day.temp}°", color = TextMain, fontSize = 10.sp)
+                        Text("${day.temp}°", color = TextMain, fontSize = 11.sp)
                     }
                 }
             }
@@ -518,11 +586,11 @@ private fun AiInsightsCard(onClick: () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick)
         ) {
-            Text("AI INSIGHTS", color = TextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
+            Text("AI INSIGHTS", color = TextDim.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
@@ -533,9 +601,9 @@ private fun AiInsightsCard(onClick: () -> Unit) {
                 ) {
                     Text("76", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Productivity", color = TextDim, fontSize = 11.sp)
+                    Text("Productivity", color = TextDim.copy(alpha = 0.9f), fontSize = 11.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Filled.TrendingUp,
@@ -569,26 +637,14 @@ private fun ScheduleCard(onSelect: (ScheduleItem) -> Unit) {
     )
     GlassCard {
         Column {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SectionTitle("Today's Schedule")
-                Icon(
-                    Icons.Filled.CalendarMonth,
-                    contentDescription = null,
-                    tint = TextDim,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Spacer(Modifier.height(10.dp))
+            SectionTitle("Today's Schedule")
             items.forEach { item ->
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { onSelect(item) }
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -597,13 +653,13 @@ private fun ScheduleCard(onSelect: (ScheduleItem) -> Unit) {
                             .clip(RoundedCornerShape(2.dp))
                             .background(item.tag)
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Text(item.time, color = TextDim, fontSize = 11.sp, modifier = Modifier.widthIn(min = 44.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(item.time, color = TextDim.copy(alpha = 0.9f), fontSize = 11.sp, modifier = Modifier.widthIn(min = 44.dp))
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f)) {
                         Text(item.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
-                    Text(item.duration, color = TextDim, fontSize = 11.sp)
+                    Text(item.duration, color = TextDim.copy(alpha = 0.9f), fontSize = 11.sp)
                 }
             }
         }
@@ -661,21 +717,32 @@ private fun AiToolsGrid(onUse: (String) -> Unit) {
     GlassCard {
         Column {
             SectionTitle("AI Tools")
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             toolItems.chunked(3).forEach { row ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     row.forEach { tool ->
                         Column(
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF18233A))
-                                .border(1.dp, Purple.copy(0.35f), RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.10f),
+                                            Color.White.copy(alpha = 0.02f)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    1.dp,
+                                    Purple.copy(alpha = 0.30f),
+                                    RoundedCornerShape(16.dp)
+                                )
                                 .clickable { onUse(tool.prompt) }
-                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                                .padding(vertical = 14.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
@@ -684,12 +751,12 @@ private fun AiToolsGrid(onUse: (String) -> Unit) {
                                 tint = Cyan,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(tool.label, color = TextMain, fontSize = 11.sp)
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -733,21 +800,21 @@ private fun ShortcutsCard(onUse: (String) -> Unit) {
     GlassCard {
         Column {
             SectionTitle("Smart Shortcuts")
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             items.forEach { shortcut ->
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { onUse(shortcut.prompt) }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Purple.copy(alpha = 0.18f)),
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Purple.copy(alpha = 0.20f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -757,10 +824,10 @@ private fun ShortcutsCard(onUse: (String) -> Unit) {
                             modifier = Modifier.size(16.dp)
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(shortcut.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(shortcut.subtitle, color = TextDim, fontSize = 11.sp)
+                        Text(shortcut.subtitle, color = TextDim.copy(alpha = 0.9f), fontSize = 11.sp)
                     }
                     Text("→", color = Cyan, fontSize = 16.sp)
                 }
@@ -784,39 +851,39 @@ private fun ConnectedDevicesCard(
     GlassCard {
         Column {
             SectionTitle("Connected Devices")
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             devices.forEach { device ->
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { onToggle(device) }
-                        .padding(vertical = 7.dp),
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         device.icon,
                         contentDescription = device.name,
-                        tint = TextMain,
+                        tint = TextMain.copy(alpha = 0.9f),
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(device.name, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Box(
                         Modifier
-                            .size(6.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
                             .background(if (device.online) Green else TextDim)
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(device.status, color = TextDim, fontSize = 11.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(device.status, color = TextDim.copy(alpha = 0.9f), fontSize = 11.sp)
                 }
             }
             Text(
-                "Tap a device to connect or disconnect it.",
+                "Tap a device to connect or disconnect.",
                 color = TextDim.copy(alpha = 0.75f),
                 fontSize = 10.sp,
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 8.dp)
             )
         }
     }
@@ -834,29 +901,33 @@ private fun TrendingCard(onSelect: (String, String) -> Unit) {
     GlassCard {
         Column {
             SectionTitle("Trending For You")
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             items.forEach { item ->
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { onSelect(item.title, item.meta) }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Brush.linearGradient(listOf(Cyan.copy(0.3f), Purple.copy(0.3f)))),
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Cyan.copy(0.35f), Purple.copy(0.35f))
+                                )
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(item.icon, contentDescription = null, tint = TextMain, modifier = Modifier.size(18.dp))
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(item.title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text(item.meta, color = TextDim, fontSize = 11.sp)
+                        Text(item.meta, color = TextDim.copy(alpha = 0.9f), fontSize = 11.sp)
                     }
                     Text("→", color = Cyan)
                 }
@@ -873,20 +944,24 @@ private fun ToolsScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1020))))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Bg, Color(0xFF0B1020))
+                )
+            )
     ) {
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
                 Column {
-                    Text("AI Workspace", color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("AI Workspace", color = TextMain, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "Choose a tool and Monika will start the right workflow.",
-                        color = TextDim,
-                        fontSize = 13.sp
+                        color = TextDim.copy(alpha = 0.9f),
+                        fontSize = 14.sp
                     )
                 }
             }
@@ -895,17 +970,17 @@ private fun ToolsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
-                                .size(46.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Purple.copy(alpha = 0.22f)),
+                                .background(Purple.copy(alpha = 0.25f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Purple)
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column {
                             Text("Hugging Face model", color = TextMain, fontWeight = FontWeight.SemiBold)
-                            Text("DeepSeek V4.1 Flash · private Worker proxy", color = TextDim, fontSize = 12.sp)
+                            Text("DeepSeek V4.1 Flash · private Worker proxy", color = TextDim.copy(alpha = 0.9f), fontSize = 12.sp)
                         }
                     }
                 }
@@ -913,25 +988,25 @@ private fun ToolsScreen(
             items(toolItems.chunked(2)) { row ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     row.forEach { tool ->
                         Column(
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(CardBg)
-                                .border(1.dp, Cyan.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
+                                .border(1.dp, Cyan.copy(alpha = 0.20f), RoundedCornerShape(20.dp))
                                 .clickable { onToolPrompt(tool.prompt) }
-                                .padding(16.dp)
+                                .padding(18.dp)
                         ) {
                             Icon(tool.icon, contentDescription = null, tint = Cyan, modifier = Modifier.size(24.dp))
-                            Spacer(Modifier.height(10.dp))
-                            Text(tool.label, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            Text(tool.description, color = TextDim, fontSize = 11.sp)
-                            Spacer(Modifier.height(10.dp))
-                            Text("Start →", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(12.dp))
+                            Text(tool.label, color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp))
+                            Text(tool.description, color = TextDim.copy(alpha = 0.9f), fontSize = 12.sp)
+                            Spacer(Modifier.height(12.dp))
+                            Text("Start →", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -964,39 +1039,45 @@ private fun ProfileScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1020))))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Bg, Color(0xFF0B1020))
+                )
+            )
     ) {
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier
-                            .size(48.dp)
+                            .size(50.dp)
                             .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(Cyan, Purple))),
+                            .background(
+                                Brush.linearGradient(listOf(Cyan, Purple))
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White)
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(14.dp))
                     Column {
-                        Text(userName.replaceFirstChar { it.uppercase() }, color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("Monika profile & preferences", color = TextDim, fontSize = 12.sp)
+                        Text(userName.replaceFirstChar { it.uppercase() }, color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("Monika profile & preferences", color = TextDim.copy(alpha = 0.9f), fontSize = 13.sp)
                     }
                 }
             }
             item {
                 GlassCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = Purple, modifier = Modifier.size(26.dp))
-                        Spacer(Modifier.width(12.dp))
+                        Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = Purple, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Device Voice", color = TextMain, fontWeight = FontWeight.SemiBold)
-                            Text("Rachel · multilingual v2", color = TextDim, fontSize = 12.sp)
+                            Text("Device Voice (Free)", color = TextMain, fontWeight = FontWeight.SemiBold)
+                            Text("Android TTS · female voice", color = TextDim.copy(alpha = 0.9f), fontSize = 12.sp)
                         }
                         Switch(
                             checked = voiceEnabled,
@@ -1009,24 +1090,24 @@ private fun ProfileScreen(
                 GlassCard {
                     Column {
                         SectionTitle("Voice")
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Monika uses your device's built-in text-to-speech for voice replies.",
-                            color = TextDim,
-                            fontSize = 12.sp
-                        )
                         Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Monika uses your device's built-in text-to-speech for replies. No API cost.",
+                            color = TextDim.copy(alpha = 0.9f),
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(14.dp))
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(Purple.copy(alpha = 0.18f))
                                 .clickable(onClick = onTestVoice)
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Purple)
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(12.dp))
                             Text("Test Monika's voice", color = TextMain, fontWeight = FontWeight.Medium)
                         }
                     }
@@ -1036,10 +1117,10 @@ private fun ProfileScreen(
                 GlassCard {
                     Column {
                         SectionTitle("AI & Privacy")
-                        Spacer(Modifier.height(10.dp))
-                        ProfileRow("AI engine", "Hugging Face · DeepSeek V4.1 Flash")
-                        ProfileRow("Voice engine", "Device TTS")
-                        ProfileRow("Credentials", "Stored only in the Cloudflare Worker")
+                        Spacer(Modifier.height(12.dp))
+                        ProfileRow("AI engine", "Groq · Llama-3.1-8b-instant")
+                        ProfileRow("Voice engine", "Android Device TTS (Free)")
+                        ProfileRow("Credentials", "Stored only in Cloudflare Worker")
                         ProfileRow("Connection", "Encrypted HTTPS")
                     }
                 }
@@ -1049,16 +1130,16 @@ private fun ProfileScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable { confirmClear = true }
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = Orange)
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column {
                             Text("Clear conversation", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text("Remove all messages from this device", color = TextDim, fontSize = 11.sp)
+                            Text("Remove all messages from this device", color = TextDim.copy(alpha = 0.9f), fontSize = 11.sp)
                         }
                     }
                 }
@@ -1078,8 +1159,8 @@ private fun ProfileScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear conversation?") },
-            text = { Text("This removes the current chat history from the app.") },
+            title = { Text("Clear conversation?", color = TextMain) },
+            text = { Text("This removes the current chat history from this device.", color = TextDim.copy(alpha = 0.9f)) },
             confirmButton = {
                 TextButton(onClick = {
                     onClearChat()
@@ -1087,7 +1168,7 @@ private fun ProfileScreen(
                 }) { Text("Clear", color = Orange) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = TextDim) }
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = TextDim.copy(alpha = 0.9f)) }
             }
         )
     }
@@ -1098,11 +1179,11 @@ private fun ProfileRow(label: String, value: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
-        Text(label, color = TextDim, fontSize = 12.sp, modifier = Modifier.width(92.dp))
+        Text(label, color = TextDim.copy(alpha = 0.9f), fontSize = 12.sp, modifier = Modifier.width(92.dp))
         Text(
             value,
             color = TextMain,
@@ -1131,16 +1212,20 @@ private fun ChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1020))))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Bg, Color(0xFF0A1020))
+                )
+            )
             .imePadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(Cyan.copy(alpha = 0.12f))
+                    .background(Cyan.copy(alpha = 0.15f))
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
@@ -1151,30 +1236,30 @@ private fun ChatScreen(
                 Text(
                     "Chat with Monika",
                     color = TextMain,
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text("Groq · Device Voice", color = TextDim, fontSize = 10.sp)
+                Text("Groq · Device Voice", color = TextDim.copy(alpha = 0.9f), fontSize = 10.sp)
             }
             Icon(Icons.Filled.CheckCircle, contentDescription = "Connected", tint = Green, modifier = Modifier.size(18.dp))
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (messages.isEmpty()) {
                 item {
                     Column {
                         Text(
                             "Say hi to Monika or start with a prompt.",
-                            color = TextDim,
-                            fontSize = 13.sp
+                            color = TextDim.copy(alpha = 0.9f),
+                            fontSize = 14.sp
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
                         listOf(
                             "Plan my day" to "Help me plan my day. Ask me for my tasks, deadlines and available time.",
                             "Summarize text" to "Let's summarize. Ask me to paste the text, then summarize it clearly.",
@@ -1183,15 +1268,15 @@ private fun ChatScreen(
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(CardBg)
-                                    .border(1.dp, Cyan.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                                    .border(1.dp, Cyan.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
                                     .clickable { draft = prompt }
-                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
                             ) {
-                                Text(label, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text(label, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                         }
                     }
                 }
@@ -1203,42 +1288,42 @@ private fun ChatScreen(
                         "Monika is thinking…",
                         color = Purple,
                         fontSize = 12.sp,
-                        modifier = Modifier.padding(vertical = 6.dp)
+                        modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
                 maxLines = 4,
-                placeholder = { Text("Message Monika…", color = TextDim) },
+                placeholder = { Text("Message Monika…", color = TextDim.copy(alpha = 0.8f)) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextMain,
                     unfocusedTextColor = TextMain,
                     focusedBorderColor = Cyan,
-                    unfocusedBorderColor = Cyan.copy(alpha = 0.3f),
+                    unfocusedBorderColor = Cyan.copy(alpha = 0.35f),
                     cursorColor = Cyan
                 )
             )
             Box(
                 Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                if (draft.isBlank()) Color(0xFF24304A) else Cyan,
-                                if (draft.isBlank()) Color(0xFF24304A) else Purple
+                                if (draft.isBlank()) Color(0xFF1E293B) else Cyan,
+                                if (draft.isBlank()) Color(0xFF1E293B) else Purple
                             )
                         )
                     )
@@ -1267,16 +1352,16 @@ private fun ChatBubble(message: ChatMessage) {
         Box(
             Modifier
                 .widthIn(max = 292.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(if (message.fromUser) Purple.copy(alpha = 0.25f) else CardBg)
                 .border(
                     1.dp,
-                    (if (message.fromUser) Purple else Cyan).copy(alpha = 0.3f),
-                    RoundedCornerShape(14.dp)
+                    (if (message.fromUser) Purple else Cyan).copy(alpha = 0.35f),
+                    RoundedCornerShape(16.dp)
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Text(message.text, color = TextMain, fontSize = 13.sp)
+            Text(message.text, color = TextMain, fontSize = 14.sp)
         }
     }
 }
@@ -1294,11 +1379,15 @@ private fun BottomBar(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xF0101624))
-            .border(1.dp, Cyan.copy(alpha = 0.2f), RoundedCornerShape(24.dp))
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color(0xFF0F172A).copy(alpha = 0.85f))
+            .border(
+                1.dp,
+                Cyan.copy(alpha = 0.25f),
+                RoundedCornerShape(28.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1306,7 +1395,7 @@ private fun BottomBar(
         NavItem("Chat", Icons.Filled.Chat, false, onChat)
         Box(
             Modifier
-                .size(54.dp)
+                .size(56.dp)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Cyan, Purple)))
                 .clickable(onClick = onMic),
@@ -1322,31 +1411,29 @@ private fun BottomBar(
 @Composable
 private fun NavItem(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
     val tint by animateColorAsState(
-        targetValue = if (active) Cyan else TextDim,
+        targetValue = if (active) Cyan else TextDim.copy(alpha = 0.8f),
         animationSpec = tween(220),
         label = "nav-color"
     )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .padding(vertical = 4.dp, horizontal = 8.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp)
     ) {
-        Box(contentAlignment = Alignment.TopCenter) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
-            if (active) {
-                Box(
-                    Modifier
-                        .padding(top = 24.dp)
-                        .size(width = 14.dp, height = 2.dp)
-                        .clip(CircleShape)
-                        .background(Cyan)
-                )
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = tint, fontSize = 10.sp)
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            label,
+            color = tint,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -1355,9 +1442,12 @@ private fun InfoAlertDialog(dialog: InfoDialog, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(dialog.title, color = TextMain) },
-        text = { Text(dialog.body, color = TextDim) },
+        text = { Text(dialog.body, color = TextDim.copy(alpha = 0.9f)) },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Got it", color = Cyan) }
+            TextButton(onClick = onDismiss) { Text("OK", color = Cyan) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close", color = TextDim.copy(alpha = 0.9f)) }
         }
     )
 }
