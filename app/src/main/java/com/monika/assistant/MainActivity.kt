@@ -3,7 +3,6 @@ package com.monika.assistant
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -23,10 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import com.monika.assistant.ai.ChatHistoryItem
 import com.monika.assistant.ai.MonikaApiClient
 import com.monika.assistant.ui.MonikaHomeScreen
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
@@ -42,7 +38,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
-    private var mediaPlayer: MediaPlayer? = null
 
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -99,6 +94,33 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             tts?.language = preferred
             tts?.setSpeechRate(0.96f)
             tts?.setPitch(1.08f)
+            // Try to pick a female voice for Monika
+            selectFemaleVoice()
+        }
+    }
+
+    private fun selectFemaleVoice() {
+        val voices = tts?.availableFeatures ?: emptyMap()
+        val voiceNames = tts?.availableVoices ?: emptyList()
+        var femaleVoice: android.speech.tts.TextToSpeech.EngineInfo? = null
+
+        // Check voice names for female indicators
+        for (voice in voiceNames) {
+            val name = voice.name.toLowerCase()
+            val locale = voice.locale.toString()
+            if (name.contains("female") || name.contains("woman") || name.contains("girl")) {
+                femaleVoice = voice
+                break
+            }
+            // Common Hindi/Indian female voices often contain "female" or specific names
+            if (locale.contains("hi") && (name.contains("female") || name.contains("hindi"))) {
+                femaleVoice = voice
+                break
+            }
+        }
+
+        if (femaleVoice != null) {
+            tts?.setVoice(femaleVoice)
         }
     }
 
@@ -221,51 +243,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun speak(text: String) {
         if (!voiceEnabled || text.isBlank()) return
-        lifecycleScope.launch {
-            val audio = runCatching {
-                withContext(Dispatchers.IO) { api.synthesize(text) }
-            }.getOrNull()
-            if (audio != null && audio.isNotEmpty()) {
-                playElevenLabsAudio(audio, text)
-            } else {
-                speakWithAndroidTts(text)
-            }
-        }
-    }
-
-    private fun playElevenLabsAudio(audio: ByteArray, fallbackText: String) {
-        stopVoicePlayback()
-        val file = File(cacheDir, "monika_reply_${System.currentTimeMillis()}.mp3")
-        runCatching { file.writeBytes(audio) }.onFailure {
-            speakWithAndroidTts(fallbackText)
-            return
-        }
-
-        mediaPlayer = MediaPlayer().apply {
-            setOnPreparedListener { player ->
-                player.start()
-            }
-            setOnCompletionListener {
-                it.release()
-                if (mediaPlayer === it) mediaPlayer = null
-                file.delete()
-            }
-            setOnErrorListener { player, _, _ ->
-                player.release()
-                if (mediaPlayer === player) mediaPlayer = null
-                file.delete()
-                speakWithAndroidTts(fallbackText)
-                true
-            }
-            runCatching {
-                setDataSource(file.absolutePath)
-                prepareAsync()
-            }.onFailure {
-                release()
-                if (mediaPlayer === this) mediaPlayer = null
-                file.delete()
-            }
-        }
+        speakWithAndroidTts(text)
     }
 
     private fun speakWithAndroidTts(text: String) {
@@ -274,9 +252,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun stopVoicePlayback() {
-        mediaPlayer?.runCatching { stop() }
-        mediaPlayer?.release()
-        mediaPlayer = null
         if (ttsReady) tts?.stop()
     }
 

@@ -995,7 +995,7 @@ private fun ProfileScreen(
                         Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = Purple, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("ElevenLabs female voice", color = TextMain, fontWeight = FontWeight.SemiBold)
+                            Text("Device Voice", color = TextMain, fontWeight = FontWeight.SemiBold)
                             Text("Rachel · multilingual v2", color = TextDim, fontSize = 12.sp)
                         }
                         Switch(
@@ -1011,7 +1011,7 @@ private fun ProfileScreen(
                         SectionTitle("Voice")
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Monika uses ElevenLabs for a natural female voice and falls back to the device voice if the service is unavailable.",
+                            "Monika uses your device's built-in text-to-speech for voice replies.",
                             color = TextDim,
                             fontSize = 12.sp
                         )
@@ -1038,7 +1038,7 @@ private fun ProfileScreen(
                         SectionTitle("AI & Privacy")
                         Spacer(Modifier.height(10.dp))
                         ProfileRow("AI engine", "Hugging Face · DeepSeek V4.1 Flash")
-                        ProfileRow("Voice engine", "ElevenLabs · Rachel")
+                        ProfileRow("Voice engine", "Device TTS")
                         ProfileRow("Credentials", "Stored only in the Cloudflare Worker")
                         ProfileRow("Connection", "Encrypted HTTPS")
                     }
@@ -1154,7 +1154,7 @@ private fun ChatScreen(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text("Hugging Face · ElevenLabs voice", color = TextDim, fontSize = 10.sp)
+                Text("Groq · Device Voice", color = TextDim, fontSize = 10.sp)
             }
             Icon(Icons.Filled.CheckCircle, contentDescription = "Connected", tint = Green, modifier = Modifier.size(18.dp))
         }
