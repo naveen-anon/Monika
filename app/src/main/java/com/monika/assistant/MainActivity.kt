@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun selectFemaleVoice() {
-        val voices = tts?.availableVoices ?: emptyList()
+        val voices = tts?.availableVoices?.filterNotNull() ?: emptyList()
         for (voice in voices) {
             val name = voice.name.toLowerCase()
             if (name.contains("female") || name.contains("woman") || name.contains("girl")) {
