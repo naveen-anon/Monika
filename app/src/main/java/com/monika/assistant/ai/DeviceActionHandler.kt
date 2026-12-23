@@ -1,7 +1,6 @@
 package com.monika.assistant.ai
 
 import android.app.Activity
-import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,12 +17,6 @@ import android.provider.Settings
 import android.telecom.TelecomManager
 import android.widget.Toast
 
-/**
- * Handles device actions whitelisted by [IntentParser].
- *
- * All actions are safe, reversible, and require user confirmation where
- * specified by the OpenCode task specification.
- */
 class DeviceActionHandler(private val activity: Activity, private val context: Context) {
 
     private val packageManager: PackageManager = context.packageManager
@@ -33,10 +26,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
     private val mediaPlayer: MediaPlayer = MediaPlayer()
 
-    /**
-     * Dispatches a parsed [IntentResult.Action] to the appropriate handler.
-     * Returns a [DeviceActionResult] describing the outcome.
-     */
     fun handle(actionResult: IntentResult.Action): DeviceActionResult {
         return when (actionResult.action) {
             "open_app" -> openApp(actionResult.args)
@@ -77,11 +66,11 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
             "search_web" -> {
                 val query = actionResult.args["query"] ?: ""
-                searchWeb(query)
+                openUrl("https://www.google.com/search?q=" + java.net.URLEncoder.encode(query, "UTF-8"), "web search")
             }
             "search_store" -> {
                 val query = actionResult.args["query"] ?: ""
-                searchStore(query)
+                openUrl("https://www.google.com/search?tbm=shop&q=" + java.net.URLEncoder.encode(query, "UTF-8"), "shopping search")
             }
             else -> DeviceActionResult(
                 success = false,
@@ -90,9 +79,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    // ------------------------------------------------------------------
-    // open_app — launch an app intent through PackageManager
-    // ------------------------------------------------------------------
     private fun openApp(args: Map<String, String>): DeviceActionResult {
         val packageName = args["packageName"] ?: args["app"]
         if (packageName.isNullOrBlank()) {
@@ -130,10 +116,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    // ------------------------------------------------------------------
-    // toggle_torch — CameraManager
-    // No camera permission needed on API 23+ (minSdk 26)
-    // ------------------------------------------------------------------
     private fun toggleTorch(): DeviceActionResult {
         val cameraIdList = cameraManager?.cameraIdList ?: return DeviceActionResult(
             success = false,
@@ -157,7 +139,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
                     break
                 }
             } catch (e: Exception) {
-                // Try next camera
             }
         }
         if (torchCameraId == null) {
@@ -178,9 +159,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    // ------------------------------------------------------------------
-    // set_volume — AudioManager
-    // ------------------------------------------------------------------
     private fun setVolume(args: Map<String, String>): DeviceActionResult {
         val direction = args["direction"]?.lowercase()
         val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -207,16 +185,11 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         )
     }
 
-    // ------------------------------------------------------------------
-    // set_brightness — requires WRITE_SETTINGS permission
-    // ------------------------------------------------------------------
     private fun setBrightness(args: Map<String, String>): DeviceActionResult {
-        val contextRef = context
-        if (!Settings.System.canWrite(contextRef)) {
+        if (!Settings.System.canWrite(context)) {
             return DeviceActionResult(
                 success = false,
-                message = "Brightness control needs WRITE_SETTINGS permission. " +
-                    "Grant it in Settings → Apps → Monika → Modify system settings."
+                message = "Brightness control needs WRITE_SETTINGS permission."
             )
         }
 
@@ -232,7 +205,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         val clampedLevel = level.coerceIn(0, 255)
         try {
             Settings.System.putInt(
-                contextRef.contentResolver,
+                context.contentResolver,
                 Settings.System.SCREEN_BRIGHTNESS,
                 clampedLevel
             )
@@ -248,9 +221,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    // ------------------------------------------------------------------
-    // open_settings_panel — Settings.ACTION_SETTINGS (works on all APIs)
-    // ------------------------------------------------------------------
     private fun openSettingsPanel(): DeviceActionResult {
         try {
             val intent = Intent(Settings.ACTION_SETTINGS)
@@ -273,10 +243,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             Uri.parse("package:${context.packageName}")
         )
     }
-
-    // ==================================================================
-    // Phase C: Contacts and calls
-    // ==================================================================
 
     fun searchContacts(query: String): List<ContactInfo> {
         val contacts = mutableListOf<ContactInfo>()
@@ -419,10 +385,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    // ==================================================================
-    // Phase D: Photos and music
-    // ==================================================================
-
     fun searchPhotos(query: String): List<PhotoInfo> {
         val photos = mutableListOf<PhotoInfo>()
 
@@ -512,39 +474,42 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
         }
 
-        try {
-            val streamIntent = Intent(SearchManager.ACTION_MEDIA_PLAY_FROM_SEARCH)
-            streamIntent.putExtra(SearchManager.QUERY, query)
-            activity.startActivity(streamIntent)
-            return DeviceActionResult(
-                success = true,
-                message = "Searching for '$query' in music apps."
-            )
-        } catch (e: Exception) {
-            return DeviceActionResult(
-                success = false,
-                message = "No music found for '$query' and no streaming app available."
-            )
-        }
+        return DeviceActionResult(
+            success = false,
+            message = "No music found for '$query'."
+        )
     }
 
     fun release() {
         mediaPlayer.release()
     }
+
+    private fun openUrl(urlString: String, label: String): DeviceActionResult {
+        val intent = Intent(Intent.ACTION_VIEW).setData(Uri.parse(urlString))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+            return DeviceActionResult(success = true, message = "Opening $label.")
+        } catch (e: Exception) {
+            return DeviceActionResult(
+                success = false,
+                message = "Could not open $label: ${e.message}"
+            )
+        }
+    }
 }
 
-/**
- * Contact info returned by searchContacts.
- */
+data class DeviceActionResult(
+    val success: Boolean,
+    val message: String
+)
+
 data class ContactInfo(
     val id: String,
     val name: String,
     val phoneNumber: String?
 )
 
-/**
- * Photo info returned by searchPhotos.
- */
 data class PhotoInfo(
     val id: String,
     val name: String,

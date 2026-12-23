@@ -14,7 +14,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ContentScale
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -268,7 +267,6 @@ fun MonikaAvatar(
             Image(
                 painter = painterResource(resource),
                 contentDescription = "Monika real anime character",
-                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .size(420.dp)
                     .offset(y = bob.dp)
