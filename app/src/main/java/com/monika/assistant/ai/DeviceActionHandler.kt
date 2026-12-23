@@ -54,7 +54,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
             "call_contact" -> {
                 val number = actionResult.args["number"] ?: ""
-                val direct = actionResult.args["direct"]?.toBooleanOrNull() ?: false
+                val direct = if (actionResult.args["direct"] == "true") true else false
                 callContact(number, useDirectCall = direct)
             }
             "dial_number" -> {
@@ -165,7 +165,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
 
         try {
-            val current = cameraManager!!.torchMode(torchCameraId!!)
+            val current = cameraManager!!.getTorchMode(torchCameraId!!)
             cameraManager!!.setTorchMode(torchCameraId, !current)
             return DeviceActionResult(
                 success = true,
@@ -455,40 +455,6 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     // ==================================================================
     // Phase D: Photos and music
     // ==================================================================
-
-    fun release() {
-        mediaPlayer.release()
-    }
-
-    // ==================================================================
-    // Phase E: Web and shopping
-    // ==================================================================
-
-    fun searchWeb(query: String): DeviceActionResult {
-        val encodedQuery = Uri.encode(query)
-        val url = "https://www.google.com/search?q=$encodedQuery"
-        return openUrl(url, "web search")
-    }
-
-    fun searchStore(query: String): DeviceActionResult {
-        val encodedQuery = Uri.encode(query)
-        val url = "https://www.google.com/search?tbm=shop&q=$encodedQuery"
-        return openUrl(url, "shopping search")
-    }
-
-    private fun openUrl(url: String, label: String): DeviceActionResult {
-        val intent = Intent(Intent.ACTION_VIEW).setData(Uri.parse(url))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(intent)
-            return DeviceActionResult(success = true, message = "Opening $label.")
-        } catch (e: Exception) {
-            return DeviceActionResult(
-                success = false,
-                message = "Could not open $label: ${e.message}"
-            )
-        }
-    }
 
     fun searchPhotos(query: String): List<PhotoInfo> {
         val photos = mutableListOf<PhotoInfo>()

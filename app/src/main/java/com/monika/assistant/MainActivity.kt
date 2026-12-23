@@ -17,15 +17,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.core.content.ContextCompat
 import com.monika.assistant.ai.ChatHistoryItem
 import com.monika.assistant.ai.DeviceActionHandler
 import com.monika.assistant.ai.IntentParser
-import com.monika.assistant.ai.IntentParser.IntentResult
+import com.monika.assistant.ai.IntentResult
 import com.monika.assistant.ai.MonikaApiClient
 import com.monika.assistant.ui.MonikaHomeScreen
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
@@ -262,7 +262,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     /**
      * Parses and executes a device-action JSON string from the AI worker.
-     * Used when the Worker `/intent` route returns structured action JSON.
      */
     fun handleDeviceActionJson(rawJson: String): String {
         val result = intentParser.parse(rawJson)

@@ -137,6 +137,8 @@ fun MonikaHomeScreen(
             onSend = onSendText,
             voiceEnabled = voiceEnabled,
             onVoiceEnabledChange = onVoiceEnabledChange,
+            listening = listening,
+            onTalk = onTalk,
         )
         return
     }
@@ -1185,6 +1187,8 @@ private fun ChatScreen(
     onSend: (String) -> Unit,
     voiceEnabled: Boolean,
     onVoiceEnabledChange: (Boolean) -> Unit,
+    listening: Boolean,
+    onTalk: () -> Unit,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
