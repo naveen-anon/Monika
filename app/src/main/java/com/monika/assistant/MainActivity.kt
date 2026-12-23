@@ -19,12 +19,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.monika.assistant.ai.ChatHistoryItem
+import com.monika.assistant.ai.DeviceActionHandler
+import com.monika.assistant.ai.IntentParser
 import com.monika.assistant.ai.MonikaApiClient
 import com.monika.assistant.ui.MonikaHomeScreen
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private val api = MonikaApiClient()
+    private val intentParser = IntentParser()
+    private lateinit var deviceActionHandler: DeviceActionHandler
 
     private var listening by mutableStateOf(false)
     private var showChat by mutableStateOf(false)
@@ -50,6 +54,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
 
         tts = TextToSpeech(this, this)
+        deviceActionHandler = DeviceActionHandler(this, this)
 
         setContent {
             MonikaHomeScreen(
@@ -249,6 +254,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun stopVoicePlayback() {
         if (ttsReady) tts?.stop()
+    }
+
+    /**
+     * Parses and executes a device-action JSON string from the AI worker.
+     * Used when the Worker `/intent` route returns structured action JSON.
+     */
+    fun handleDeviceActionJson(rawJson: String): String {
+        val result = intentParser.parse(rawJson)
+        return when (result) {
+            is IntentParser.IntentResult.Action -> {
+                val actionResult = deviceActionHandler.handle(result)
+                if (actionResult.requiresConfirmation) {
+                    // Confirmation handled by caller via UI dialog
+                    actionResult.message
+                } else {
+                    actionResult.message
+                }
+            }
+            is IntentParser.IntentResult.ReplyOnly -> result.reply
+            is IntentParser.IntentResult.Error -> result.message
+        }
     }
 
     override fun onDestroy() {
