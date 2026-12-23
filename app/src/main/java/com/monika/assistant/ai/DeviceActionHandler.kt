@@ -165,14 +165,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
 
         try {
-            val current = cameraManager!!.isTorchModeSupported(torchCameraId!!)
-            if (!current) {
-                return DeviceActionResult(
-                    success = false,
-                    message = "Torch not supported on this camera."
-                )
-            }
-            cameraManager!!.setTorchMode(torchCameraId, true)
+            cameraManager!!.setTorchMode(torchCameraId!!, true)
             return DeviceActionResult(
                 success = true,
                 message = "Torch on"
@@ -256,21 +249,19 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     }
 
     // ------------------------------------------------------------------
-    // open_settings_panel — Settings.Panel (API 29+) with fallback
+    // open_settings_panel — Settings.ACTION_SETTINGS (works on all APIs)
     // ------------------------------------------------------------------
     private fun openSettingsPanel(): DeviceActionResult {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                val intent = Intent(Settings.Panel.ACTION_BLUETOOTH)
-                activity.startActivity(intent)
-                return DeviceActionResult(success = true, message = "Opening settings panel.")
-            } catch (e: Exception) {
-                // Fallback to main settings
-            }
+        try {
+            val intent = Intent(Settings.ACTION_SETTINGS)
+            activity.startActivity(intent)
+            return DeviceActionResult(success = true, message = "Opening settings.")
+        } catch (e: Exception) {
+            return DeviceActionResult(
+                success = false,
+                message = "Settings not available: ${e.message}"
+            )
         }
-        val intent = Intent(Settings.ACTION_SETTINGS)
-        activity.startActivity(intent)
-        return DeviceActionResult(success = true, message = "Opening settings.")
     }
 
     fun canWriteSettings(): Boolean {
@@ -379,26 +370,13 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             )
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (!telecomManager.isAnswerCallEnabled) {
-                return DeviceActionResult(
-                    success = false,
-                    message = "Answering calls is not supported on this phone (not default phone app)."
-                )
-            }
-            try {
-                telecomManager.acceptRingingCall()
-                return DeviceActionResult(success = true, message = "Call answered.")
-            } catch (e: Exception) {
-                return DeviceActionResult(
-                    success = false,
-                    message = "Could not answer call: ${e.message}"
-                )
-            }
-        } else {
+        try {
+            telecomManager.acceptRingingCall()
+            return DeviceActionResult(success = true, message = "Call answered.")
+        } catch (e: Exception) {
             return DeviceActionResult(
                 success = false,
-                message = "Call answering requires API 23+."
+                message = "Could not answer call (not default phone app?)."
             )
         }
     }
@@ -412,26 +390,13 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             )
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (!telecomManager.isAnswerCallEnabled) {
-                return DeviceActionResult(
-                    success = false,
-                    message = "Ending calls is not supported on this phone (not default phone app)."
-                )
-            }
-            try {
-                telecomManager.endCall()
-                return DeviceActionResult(success = true, message = "Call ended.")
-            } catch (e: Exception) {
-                return DeviceActionResult(
-                    success = false,
-                    message = "Could not end call: ${e.message}"
-                )
-            }
-        } else {
+        try {
+            telecomManager.endCall()
+            return DeviceActionResult(success = true, message = "Call ended.")
+        } catch (e: Exception) {
             return DeviceActionResult(
                 success = false,
-                message = "Call ending requires API 23+."
+                message = "Could not end call (not default phone app?)."
             )
         }
     }
