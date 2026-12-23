@@ -52,4 +52,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.6.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
+    // JUnit 4 — EPL-2.0, ~400KB — for JVM unit tests (IntentParser, permission logic, URL builders)
+    testImplementation("junit:junit:4.13.2")
 }
