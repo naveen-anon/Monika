@@ -93,28 +93,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
-            val preferred = when (Locale.getDefault().language) {
-                "hi" -> TextToSpeech.Engine.LANGUAGE_HINDI
-                else -> TextToSpeech.Engine.LANGUAGE_ENGLISH_US
+            val lang = when (Locale.getDefault().language) {
+                "hi" -> "hi-IN"
+                else -> "en-US"
             }
-            tts?.language = Locale(getLanguageCode(preferred), getCountryCode(preferred))
+            val parts = lang.split("-")
+            tts?.language = Locale(parts[0], if (parts.size > 1) parts[1] else "")
             tts?.setSpeechRate(0.96f)
             tts?.setPitch(1.08f)
             selectFemaleVoice()
-        }
-    }
-
-    private fun getLanguageCode(lang: String): String {
-        return when (lang) {
-            TextToSpeech.Engine.LANGUAGE_HINDI -> "hi"
-            else -> "en"
-        }
-    }
-
-    private fun getCountryCode(lang: String): String {
-        return when (lang) {
-            TextToSpeech.Engine.LANGUAGE_HINDI -> "IN"
-            else -> "US"
         }
     }
 

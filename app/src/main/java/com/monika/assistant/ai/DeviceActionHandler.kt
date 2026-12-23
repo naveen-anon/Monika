@@ -101,7 +101,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
 
         var launchIntent: Intent? = packageManager.getLaunchIntentForPackage(packageName.trim())
         if (launchIntent == null) {
-            val queryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_LAUNCHER)
+            val queryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val candidates = packageManager.queryIntentActivities(queryIntent, 0)
             for (info in candidates) {
                 val label = info.loadLabel(packageManager)?.toString() ?: ""
@@ -165,11 +165,17 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
 
         try {
-            val current = cameraManager!!.getTorchMode(torchCameraId!!)
-            cameraManager!!.setTorchMode(torchCameraId, !current)
+            val current = cameraManager!!.isTorchModeSupported(torchCameraId!!)
+            if (!current) {
+                return DeviceActionResult(
+                    success = false,
+                    message = "Torch not supported on this camera."
+                )
+            }
+            cameraManager!!.setTorchMode(torchCameraId, true)
             return DeviceActionResult(
                 success = true,
-                message = if (!current) "Torch on" else "Torch off"
+                message = "Torch on"
             )
         } catch (e: Exception) {
             return DeviceActionResult(
@@ -250,7 +256,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     }
 
     // ------------------------------------------------------------------
-    // open_settings_panel — Settings.Panel (API 29+)
+    // open_settings_panel — Settings.Panel (API 29+) with fallback
     // ------------------------------------------------------------------
     private fun openSettingsPanel(): DeviceActionResult {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -259,16 +265,12 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
                 activity.startActivity(intent)
                 return DeviceActionResult(success = true, message = "Opening settings panel.")
             } catch (e: Exception) {
-                return DeviceActionResult(
-                    success = false,
-                    message = "Settings panel not available: ${e.message}"
-                )
+                // Fallback to main settings
             }
-        } else {
-            val intent = Intent(Settings.ACTION_SETTINGS)
-            activity.startActivity(intent)
-            return DeviceActionResult(success = true, message = "Opening settings.")
         }
+        val intent = Intent(Settings.ACTION_SETTINGS)
+        activity.startActivity(intent)
+        return DeviceActionResult(success = true, message = "Opening settings.")
     }
 
     fun canWriteSettings(): Boolean {
