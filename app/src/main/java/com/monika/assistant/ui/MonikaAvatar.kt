@@ -39,6 +39,35 @@ import kotlin.random.Random
 enum class MonikaMood { IDLE, LISTENING, THINKING, HAPPY, SURPRISED }
 
 /**
+ * Data-driven avatar asset set. Maps each mood to a drawable resource name.
+ *
+ * To swap the avatar art without code changes, provide a different [AvatarAssetSet]
+ * with your own resource names. All resources must live in app/src/main/res/drawable-nodpi/.
+ */
+data class AvatarAssetSet(
+    val neutral: Int,
+    val blink: Int,
+    val smile: Int,
+    val wink: Int,
+    val talk: Int,
+    val happy: Int,
+    val surprise: Int,
+    val listen: Int
+)
+
+/** Default avatar set — uses the existing third-party-rendered frames (kept in git history). */
+val DEFAULT_AVATAR_ASSETS = AvatarAssetSet(
+    neutral = R.drawable.monika_neutral,
+    blink = R.drawable.monika_blink,
+    smile = R.drawable.monika_smile,
+    wink = R.drawable.monika_wink,
+    talk = R.drawable.monika_talk,
+    happy = R.drawable.monika_happy,
+    surprise = R.drawable.monika_surprise,
+    listen = R.drawable.monika_listen
+)
+
+/**
  * Real 3D Anime Monika Avatar.
  *
  * Liquid glass + iPhone-style UX:
@@ -46,11 +75,24 @@ enum class MonikaMood { IDLE, LISTENING, THINKING, HAPPY, SURPRISED }
  *   * Semi-transparent glass container behind character
  *   * Anime-style floating + breathing with subtle parallax
  *   * Smooth expression cross-fades without layout jumps
+ *
+ * Avatar art is data-driven via [AvatarAssetSet]. The default set uses the
+ * existing monika_*.png frames. Per THIRD_PARTY_ASSETS.md, these frames are
+ * derived from a non-redistributable MMD model — do not ship a new avatar
+ * made from that model in any public or commercial build.
+ *
+ * Before deleting any old frame, decide which new art source to use:
+ *   1. Original commission
+ *   2. AI-generated art with a clear license
+ *   3. Personal-only render
+ *
+ * Keep old frames in git history until the new set is approved.
  */
 @Composable
 fun MonikaAvatar(
     modifier: Modifier = Modifier,
-    mood: MonikaMood = MonikaMood.IDLE
+    mood: MonikaMood = MonikaMood.IDLE,
+    assets: AvatarAssetSet = DEFAULT_AVATAR_ASSETS
 ) {
     val transition = rememberInfiniteTransition(label = "monika-avatar")
 
@@ -91,9 +133,9 @@ fun MonikaAvatar(
     LaunchedEffect(Unit) {
         while (true) {
             delay(9000)
-            gesture = R.drawable.monika_talk
+            gesture = assets.talk
             delay(1200)
-            gesture = R.drawable.monika_happy
+            gesture = assets.happy
             delay(1000)
             gesture = null
             delay(6000)
@@ -101,13 +143,13 @@ fun MonikaAvatar(
     }
 
     val faceResource = when {
-        mood == MonikaMood.LISTENING -> R.drawable.monika_listen
-        mood == MonikaMood.SURPRISED -> R.drawable.monika_surprise
-        mood == MonikaMood.HAPPY -> R.drawable.monika_happy
-        mood == MonikaMood.THINKING -> R.drawable.monika_talk
+        mood == MonikaMood.LISTENING -> assets.listen
+        mood == MonikaMood.SURPRISED -> assets.surprise
+        mood == MonikaMood.HAPPY -> assets.happy
+        mood == MonikaMood.THINKING -> assets.talk
         gesture != null -> gesture!!
-        blinking -> R.drawable.monika_blink
-        else -> R.drawable.monika_neutral
+        blinking -> assets.blink
+        else -> assets.neutral
     }
 
     Box(
