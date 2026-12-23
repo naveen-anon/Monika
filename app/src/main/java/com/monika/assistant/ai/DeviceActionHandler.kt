@@ -6,12 +6,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.provider.ContactsContract
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.widget.Toast
 
 /**
@@ -39,6 +42,25 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             "set_volume" -> setVolume(actionResult.args)
             "set_brightness" -> setBrightness(actionResult.args)
             "open_settings_panel" -> openSettingsPanel()
+            "search_contacts" -> {
+                val query = actionResult.args["query"] ?: ""
+                val results = searchContacts(query)
+                DeviceActionResult(
+                    success = true,
+                    message = "Found ${results.size} contact(s) matching '$query'."
+                )
+            }
+            "call_contact" -> {
+                val number = actionResult.args["number"] ?: ""
+                val direct = actionResult.args["direct"]?.toBooleanOrNull() ?: false
+                callContact(number, useDirectCall = direct)
+            }
+            "dial_number" -> {
+                val number = actionResult.args["number"] ?: ""
+                dialNumber(number)
+            }
+            "answer_call" -> answerCall()
+            "end_call" -> endCall()
             else -> DeviceActionResult(
                 success = false,
                 message = "Unknown action: ${actionResult.action}"
@@ -248,4 +270,209 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             Uri.parse("package:${context.packageName}")
         )
     }
+
+    // ==================================================================
+    // Phase C: Contacts and calls
+    // ==================================================================
+
+    /**
+     * search_contacts — query ContactsContract by name, return matching contacts.
+     * Requires READ_CONTACTS permission (requested at runtime by caller).
+     */
+    fun searchContacts(query: String): List<ContactInfo> {
+        val contacts = mutableListOf<ContactInfo>()
+        if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return contacts
+        }
+
+        val projection = arrayOf(
+            ContactsContract.Contacts._ID,
+            ContactsContract.Contacts.DISPLAY_NAME,
+            ContactsContract.Contacts.HAS_PHONE_NUMBER
+        )
+        val selection = "${ContactsContract.Contacts.DISPLAY_NAME} LIKE ?"
+        val selectionArgs = arrayOf("%$query%")
+
+        context.contentResolver.query(
+            ContactsContract.Contacts.CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            "${ContactsContract.Contacts.DISPLAY_NAME} ASC"
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID))
+                val name = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME))
+                val hasPhone = cursor.getInt(cursor.getColumnIndexOrThrow(ContactsContract.Contacts.HAS_PHONE_NUMBER)) > 0
+
+                var phoneNumber: String? = null
+                if (hasPhone) {
+                    context.contentResolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                        arrayOf(id),
+                        null
+                    )?.use { phoneCursor ->
+                        if (phoneCursor.moveToFirst()) {
+                            phoneNumber = phoneCursor.getString(phoneCursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER))
+                        }
+                    }
+                }
+
+                contacts.add(ContactInfo(id, name, phoneNumber))
+            }
+        }
+        return contacts
+    }
+
+    /**
+     * call_contact — dial a contact's phone number.
+     * Uses ACTION_DIAL by default. ACTION_CALL only after user confirmation.
+     */
+    fun callContact(phoneNumber: String, useDirectCall: Boolean = false): DeviceActionResult {
+        val number = phoneNumber.trim()
+        if (number.isEmpty()) {
+            return DeviceActionResult(success = false, message = "No phone number provided.")
+        }
+
+        val intent = if (useDirectCall) {
+            // ACTION_CALL requires CALL_PHONE permission and user confirmation
+            if (context.checkSelfPermission(android.Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                return DeviceActionResult(
+                    success = false,
+                    message = "Direct calling requires CALL_PHONE permission."
+                )
+            }
+            Intent(Intent.ACTION_CALL).setData(Uri.parse("tel:$number"))
+        } else {
+            // ACTION_DIAL — no permission needed, user confirms in dialer
+            Intent(Intent.ACTION_DIAL).setData(Uri.parse("tel:$number"))
+        }
+
+        try {
+            activity.startActivity(intent)
+            return DeviceActionResult(
+                success = true,
+                message = if (useDirectCall) "Calling $number" else "Dialer opened with $number"
+            )
+        } catch (e: Exception) {
+            return DeviceActionResult(
+                success = false,
+                message = "Could not call $number: ${e.message}"
+            )
+        }
+    }
+
+    /**
+     * dial_number — dial a raw phone number via ACTION_DIAL (user confirms).
+     * No permission needed.
+     */
+    fun dialNumber(phoneNumber: String): DeviceActionResult {
+        return callContact(phoneNumber, useDirectCall = false)
+    }
+
+    /**
+     * answer_call — answer an incoming call via TelecomManager.
+     * Capability-gated: only works if this app is the default phone app.
+     */
+    fun answerCall(): DeviceActionResult {
+        val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+        if (telecomManager == null) {
+            return DeviceActionResult(
+                success = false,
+                message = "Telecom service not available on this device."
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (!telecomManager.isAnswerCallEnabled) {
+                return DeviceActionResult(
+                    success = false,
+                    message = "Answering calls is not supported on this phone (not default phone app)."
+                )
+            }
+            try {
+                telecomManager.acceptRingingCall()
+                return DeviceActionResult(success = true, message = "Call answered.")
+            } catch (e: Exception) {
+                return DeviceActionResult(
+                    success = false,
+                    message = "Could not answer call: ${e.message}"
+                )
+            }
+        } else {
+            return DeviceActionResult(
+                success = false,
+                message = "Call answering requires API 23+."
+            )
+        }
+    }
+
+    /**
+     * end_call — end an active call via TelecomManager.
+     * Capability-gated: only works if this app is the default phone app.
+     */
+    fun endCall(): DeviceActionResult {
+        val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+        if (telecomManager == null) {
+            return DeviceActionResult(
+                success = false,
+                message = "Telecom service not available on this device."
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (!telecomManager.isAnswerCallEnabled) {
+                return DeviceActionResult(
+                    success = false,
+                    message = "Ending calls is not supported on this phone (not default phone app)."
+                )
+            }
+            try {
+                telecomManager.endCall()
+                return DeviceActionResult(success = true, message = "Call ended.")
+            } catch (e: Exception) {
+                return DeviceActionResult(
+                    success = false,
+                    message = "Could not end call: ${e.message}"
+                )
+            }
+        } else {
+            return DeviceActionResult(
+                success = false,
+                message = "Call ending requires API 23+."
+            )
+        }
+    }
+
+    /**
+     * WhatsApp calls are unsupported by Android. Offer to open WhatsApp chat instead.
+     */
+    fun openWhatsAppChat(phoneNumber: String): DeviceActionResult {
+        val cleanNumber = phoneNumber.replace(Regex("[^0-9+]"), "")
+        val waUrl = "https://wa.me/$cleanNumber"
+        val intent = Intent(Intent.ACTION_VIEW).setData(Uri.parse(waUrl))
+        try {
+            activity.startActivity(intent)
+            return DeviceActionResult(
+                success = true,
+                message = "Opening WhatsApp chat."
+            )
+        } catch (e: Exception) {
+            return DeviceActionResult(
+                success = false,
+                message = "Could not open WhatsApp: ${e.message}"
+            )
+        }
+    }
 }
+
+/**
+ * Contact info returned by searchContacts.
+ */
+data class ContactInfo(
+    val id: String,
+    val name: String,
+    val phoneNumber: String?
+)
