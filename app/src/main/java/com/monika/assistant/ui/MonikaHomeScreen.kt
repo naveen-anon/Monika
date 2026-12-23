@@ -80,15 +80,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.layer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.FloatProp
 import com.monika.assistant.ChatMessage
+import com.monika.assistant.R
 import kotlinx.coroutines.delay
+import android.os.Build
+import android.view.View
+import android.os.HapticFeedbackConstants
 
 internal val Bg = Color(0xFF05070A)
 internal val CardBg = Color(0xFF0F172A).copy(alpha = 0.35f)
@@ -126,7 +134,13 @@ fun MonikaHomeScreen(
     val section = AppSection.valueOf(sectionName)
 
     if (showChat) {
-        ChatScreen(messages = messages, onBack = onBackFromChat, onSend = onSendText)
+        ChatScreen(
+            messages = messages,
+            onBack = onBackFromChat,
+            onSend = onSendText,
+            voiceEnabled = voiceEnabled,
+            onVoiceEnabledChange = onVoiceEnabledChange,
+        )
         return
     }
 
@@ -271,7 +285,6 @@ private fun HomeContent(
             selected = AppSection.HOME,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = onChat,
-            onMic = onTalk,
             onTools = { onSectionChange(AppSection.TOOLS) },
             onProfile = { onSectionChange(AppSection.PROFILE) }
         )
@@ -284,9 +297,12 @@ private fun HomeContent(
 
 // -----------------------------------------------------------
 // Liquid Glass Card - iPhone-style translucent card
+// Uses RenderEffect blur on API 31+, translucent fallback below
 // -----------------------------------------------------------
 @Composable
 private fun GlassCard(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val isApi31 = Build.VERSION.SDK_INT >= 31
     Box(
         Modifier
             .fillMaxWidth()
@@ -297,36 +313,58 @@ private fun GlassCard(content: @Composable () -> Unit) {
                 Color.White.copy(alpha = 0.18f),
                 RoundedCornerShape(20.dp)
             )
+            .then(
+                if (isApi31) {
+                    Modifier
+                        .layer {
+                            renderEffect = android.graphics.RenderEffect.createBlurRenderEffect(
+                                8f, 8f, android.graphics.Shader.TileMode.DECAL
+                            )
+                        }
+                } else {
+                    Modifier
+                }
+            )
             .padding(16.dp)
     ) { content() }
 }
 
 // -----------------------------------------------------------
-// Liquid Glass Button
+// Liquid Glass Input Bar - top bar / input bar translucent surface
 // -----------------------------------------------------------
 @Composable
-private fun GlassButton(
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit
-) {
+private fun LiquidGlassInputBar(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val isApi31 = Build.VERSION.SDK_INT >= 31
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+        Modifier
+            .fillMaxWidth()
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.15f),
-                        Color.White.copy(alpha = 0.05f)
+                        Color.Black.copy(alpha = 0.40f),
+                        Color.Black.copy(alpha = 0.20f)
                     )
                 )
             )
             .border(
                 1.dp,
                 Color.White.copy(alpha = 0.25f),
-                RoundedCornerShape(14.dp)
+                RoundedCornerShape(16.dp)
             )
-            .clickable(onClick = onClick)
+            .then(
+                if (isApi31) {
+                    Modifier
+                        .layer {
+                            renderEffect = android.graphics.RenderEffect.createBlurRenderEffect(
+                                12f, 12f, android.graphics.Shader.TileMode.DECAL
+                            )
+                        }
+                } else {
+                    Modifier
+                }
+            )
+            .padding(12.dp)
     ) { content() }
 }
 
@@ -1022,7 +1060,6 @@ private fun ToolsScreen(
             selected = AppSection.TOOLS,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = { onSectionChange(AppSection.HOME) },
-            onMic = { onSectionChange(AppSection.HOME) },
             onTools = { onSectionChange(AppSection.TOOLS) },
             onProfile = { onSectionChange(AppSection.PROFILE) }
         )
@@ -1155,7 +1192,6 @@ private fun ProfileScreen(
             selected = AppSection.PROFILE,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = { onSectionChange(AppSection.HOME) },
-            onMic = { onSectionChange(AppSection.HOME) },
             onTools = { onSectionChange(AppSection.TOOLS) },
             onProfile = { onSectionChange(AppSection.PROFILE) }
         )
@@ -1203,7 +1239,9 @@ private fun ProfileRow(label: String, value: String) {
 private fun ChatScreen(
     messages: List<ChatMessage>,
     onBack: () -> Unit,
-    onSend: (String) -> Unit
+    onSend: (String) -> Unit,
+    voiceEnabled: Boolean,
+    onVoiceEnabledChange: (Boolean) -> Unit,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -1301,51 +1339,83 @@ private fun ChatScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-                placeholder = { Text("Message Monika…", color = TextDim.copy(alpha = 0.8f)) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TextMain,
-                    unfocusedTextColor = TextMain,
-                    focusedBorderColor = Cyan,
-                    unfocusedBorderColor = Cyan.copy(alpha = 0.35f),
-                    cursorColor = Cyan
+        // -----------------------------------------------------------
+        // Liquid Glass Input Bar with voice as trailing action
+        // Round mic icon REMOVED from BottomBar — voice lives here
+        // -----------------------------------------------------------
+        LiquidGlassInputBar {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    maxLines = 4,
+                    placeholder = { Text("Message Monika…", color = TextDim.copy(alpha = 0.8f)) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = TextMain,
+                        unfocusedTextColor = TextMain,
+                        focusedBorderColor = Cyan,
+                        unfocusedBorderColor = Cyan.copy(alpha = 0.35f),
+                        cursorColor = Cyan
+                    )
                 )
-            )
-            Box(
-                Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                if (draft.isBlank()) Color(0xFF1E293B) else Cyan,
-                                if (draft.isBlank()) Color(0xFF1E293B) else Purple
+                // Voice input as trailing action — no circular FAB, just a pill button
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            if (draft.isNotBlank()) Cyan else Color(0xFF1E293B)
+                        )
+                        .clickable(enabled = draft.isNotBlank()) {
+                            val text = draft.trim()
+                            if (text.isNotEmpty()) {
+                                onSend(text)
+                                draft = ""
+                                hapticClick()
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Send, contentDescription = "Send", tint = Color.White)
+                }
+                // Voice input — trailing pill button inside input bar
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Cyan.copy(0.20f), Purple.copy(0.20f))
                             )
                         )
+                        .border(
+                            1.dp,
+                            if (listening) Purple.copy(alpha = 0.8f) else Cyan.copy(alpha = 0.4f),
+                            RoundedCornerShape(22.dp)
+                        )
+                        .clickable(onClick = onTalk),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Mic,
+                        contentDescription = if (listening) "Stop listening" else "Voice input",
+                        tint = if (listening) Purple else Cyan,
+                        modifier = Modifier.size(24.dp)
                     )
-                    .clickable(enabled = draft.isNotBlank()) {
-                        val text = draft.trim()
-                        if (text.isNotEmpty()) {
-                            onSend(text)
-                            draft = ""
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.Send, contentDescription = "Send", tint = Color.White)
+                }
             }
         }
-        Spacer(Modifier.navigationBarsPadding())
     }
+}
+
+private fun hapticClick() {
+    val view = LocalView.current
+    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
 }
 
 @Composable
@@ -1376,10 +1446,10 @@ private fun BottomBar(
     selected: AppSection,
     onHome: () -> Unit,
     onChat: () -> Unit,
-    onMic: () -> Unit,
     onTools: () -> Unit,
     onProfile: () -> Unit
 ) {
+    // Round mic icon FAB removed — voice input now lives inside ChatScreen input bar
     Row(
         Modifier
             .fillMaxWidth()
@@ -1398,16 +1468,6 @@ private fun BottomBar(
     ) {
         NavItem("Home", Icons.Filled.Home, selected == AppSection.HOME, onHome)
         NavItem("Chat", Icons.Filled.Chat, false, onChat)
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Cyan, Purple)))
-                .clickable(onClick = onMic),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Mic, contentDescription = "Talk to Monika", tint = Color.White)
-        }
         NavItem("Tools", Icons.Filled.AutoAwesome, selected == AppSection.TOOLS, onTools)
         NavItem("Profile", Icons.Filled.Person, selected == AppSection.PROFILE, onProfile)
     }
