@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.rememberLazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -118,7 +118,9 @@ fun MonikaHomeScreen(
     onToolPrompt: (String) -> Unit,
     onVoiceEnabledChange: (Boolean) -> Unit,
     onTestVoice: () -> Unit,
-    onClearChat: () -> Unit
+    onClearChat: () -> Unit,
+    onTools: () -> Unit,
+    onProfile: () -> Unit
 ) {
     var sectionName by rememberSaveable { mutableStateOf(AppSection.HOME.name) }
     val section = AppSection.valueOf(sectionName)
@@ -196,6 +198,7 @@ private fun HomeContent(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp),
+            state = rememberLazyListState(),
             contentPadding = PaddingValues(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -490,10 +493,10 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
-                            listOf(
+                            colors = listOf(
                                 (if (listening) Purple else Cyan).copy(alpha = 0.30f),
                                 Color.Transparent
-                            )
+                            ),
                         )
                     )
             )
@@ -952,6 +955,7 @@ private fun ToolsScreen(
     ) {
         LazyColumn(
             modifier = Modifier.weight(1f),
+            state = rememberLazyListState(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -1047,6 +1051,7 @@ private fun ProfileScreen(
     ) {
         LazyColumn(
             modifier = Modifier.weight(1f),
+            state = rememberLazyListState(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
