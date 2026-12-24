@@ -1,6 +1,7 @@
 package com.monika.assistant.ai
 
 import android.app.Activity
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -498,21 +499,3 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 }
-
-data class DeviceActionResult(
-    val success: Boolean,
-    val message: String
-)
-
-data class ContactInfo(
-    val id: String,
-    val name: String,
-    val phoneNumber: String?
-)
-
-data class PhotoInfo(
-    val id: String,
-    val name: String,
-    val contentUri: Uri,
-    val dateTaken: Long
-)

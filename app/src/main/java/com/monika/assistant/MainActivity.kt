@@ -101,21 +101,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             tts?.language = Locale(parts[0], if (parts.size > 1) parts[1] else "")
             tts?.setSpeechRate(0.96f)
             tts?.setPitch(1.08f)
-            selectFemaleVoice()
-        }
-    }
-
-    private fun selectFemaleVoice() {
-        val voices = tts?.availableVoices
-        if (voices != null) {
-            for (i in 0 until voices.size) {
-                val voice = voices.get(i)
-                val name = voice.name.toLowerCase()
-                if (name.contains("female") || name.contains("woman") || name.contains("girl")) {
-                    tts?.setVoice(voice)
-                    return
-                }
-            }
         }
     }
 
