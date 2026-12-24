@@ -349,6 +349,13 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     }
 
     fun endCall(): DeviceActionResult {
+        // TelecomManager.endCall() exists only from API 28; minSdk is 26.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return DeviceActionResult(
+                success = false,
+                message = "Ending calls needs Android 9 or newer."
+            )
+        }
         val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
         if (telecomManager == null) {
             return DeviceActionResult(
