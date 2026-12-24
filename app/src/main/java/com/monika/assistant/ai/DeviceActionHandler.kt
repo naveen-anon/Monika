@@ -499,3 +499,16 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 }
+
+data class ContactInfo(
+    val id: String,
+    val name: String,
+    val phoneNumber: String?
+)
+
+data class PhotoInfo(
+    val id: String,
+    val name: String,
+    val contentUri: Uri,
+    val dateTaken: Long
+)
