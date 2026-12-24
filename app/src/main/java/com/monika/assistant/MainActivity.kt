@@ -17,14 +17,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import androidx.core.content.ContextCompat
 import com.monika.assistant.ai.ChatHistoryItem
+import com.monika.assistant.ai.DeviceActionHandler
+import com.monika.assistant.ai.IntentParser
+import com.monika.assistant.ai.IntentResult
 import com.monika.assistant.ai.MonikaApiClient
 import com.monika.assistant.ui.MonikaHomeScreen
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private val api = MonikaApiClient()
+    private val intentParser = IntentParser()
+    private lateinit var deviceActionHandler: DeviceActionHandler
 
     private var listening by mutableStateOf(false)
     private var showChat by mutableStateOf(false)
@@ -50,6 +58,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
 
         tts = TextToSpeech(this, this)
+        deviceActionHandler = DeviceActionHandler(this, this)
 
         setContent {
             MonikaHomeScreen(
@@ -84,39 +93,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
-            val preferred = when (Locale.getDefault().language) {
-                "hi" -> android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI
-                else -> android.speech.tts.TextToSpeech.Engine.LANGUAGE_ENGLISH_US
+            val lang = when (Locale.getDefault().language) {
+                "hi" -> "hi-IN"
+                else -> "en-US"
             }
-            tts?.language = android.speech.tts.Locale(getLanguageCode(preferred), getCountryCode(preferred))
+            val parts = lang.split("-")
+            tts?.language = Locale(parts[0], if (parts.size > 1) parts[1] else "")
             tts?.setSpeechRate(0.96f)
             tts?.setPitch(1.08f)
-            selectFemaleVoice()
-        }
-    }
-
-    private fun getLanguageCode(lang: String): String {
-        return when (lang) {
-            android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI -> "hi"
-            else -> "en"
-        }
-    }
-
-    private fun getCountryCode(lang: String): String {
-        return when (lang) {
-            android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI -> "IN"
-            else -> "US"
-        }
-    }
-
-    private fun selectFemaleVoice() {
-        val voices = tts?.availableVoices ?: emptyList()
-        for (voice in voices) {
-            val name = voice.name.toLowerCase()
-            if (name.contains("female") || name.contains("woman") || name.contains("girl")) {
-                tts?.setVoice(voice)
-                return
-            }
         }
     }
 
@@ -249,6 +233,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun stopVoicePlayback() {
         if (ttsReady) tts?.stop()
+    }
+
+    /**
+     * Parses and executes a device-action JSON string from the AI worker.
+     */
+    fun handleDeviceActionJson(rawJson: String): String {
+        val result = intentParser.parse(rawJson)
+        return when (result) {
+            is IntentResult.Action -> {
+                val actionResult = deviceActionHandler.handle(result)
+                actionResult.message
+            }
+            is IntentResult.ReplyOnly -> result.reply
+            is IntentResult.Error -> result.message
+        }
     }
 
     override fun onDestroy() {

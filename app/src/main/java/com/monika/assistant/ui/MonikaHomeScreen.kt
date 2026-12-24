@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,11 +84,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import com.monika.assistant.ChatMessage
+import com.monika.assistant.R
 import kotlinx.coroutines.delay
 
 internal val Bg = Color(0xFF05070A)
@@ -126,7 +131,15 @@ fun MonikaHomeScreen(
     val section = AppSection.valueOf(sectionName)
 
     if (showChat) {
-        ChatScreen(messages = messages, onBack = onBackFromChat, onSend = onSendText)
+        ChatScreen(
+            messages = messages,
+            onBack = onBackFromChat,
+            onSend = onSendText,
+            voiceEnabled = voiceEnabled,
+            onVoiceEnabledChange = onVoiceEnabledChange,
+            listening = listening,
+            onTalk = onTalk,
+        )
         return
     }
 
@@ -271,7 +284,6 @@ private fun HomeContent(
             selected = AppSection.HOME,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = onChat,
-            onMic = onTalk,
             onTools = { onSectionChange(AppSection.TOOLS) },
             onProfile = { onSectionChange(AppSection.PROFILE) }
         )
@@ -283,7 +295,7 @@ private fun HomeContent(
 }
 
 // -----------------------------------------------------------
-// Liquid Glass Card - iPhone-style translucent card
+// Liquid Glass Card - translucent card
 // -----------------------------------------------------------
 @Composable
 private fun GlassCard(content: @Composable () -> Unit) {
@@ -298,35 +310,6 @@ private fun GlassCard(content: @Composable () -> Unit) {
                 RoundedCornerShape(20.dp)
             )
             .padding(16.dp)
-    ) { content() }
-}
-
-// -----------------------------------------------------------
-// Liquid Glass Button
-// -----------------------------------------------------------
-@Composable
-private fun GlassButton(
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.15f),
-                        Color.White.copy(alpha = 0.05f)
-                    )
-                )
-            )
-            .border(
-                1.dp,
-                Color.White.copy(alpha = 0.25f),
-                RoundedCornerShape(14.dp)
-            )
-            .clickable(onClick = onClick)
     ) { content() }
 }
 
@@ -489,7 +472,7 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
         Box(contentAlignment = Alignment.Center) {
             Box(
                 Modifier
-                    .size((116 * pulse).dp)
+                    .size((116f * pulse).dp)
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
@@ -520,7 +503,7 @@ private fun MicOrb(listening: Boolean, onTalk: () -> Unit) {
                 Icon(
                     Icons.Filled.Mic,
                     contentDescription = if (listening) "Stop listening" else "Talk to Monika",
-                    tint = Color.White,
+                    tint = if (listening) Purple else Cyan,
                     modifier = Modifier.size(34.dp)
                 )
             }
@@ -1022,7 +1005,6 @@ private fun ToolsScreen(
             selected = AppSection.TOOLS,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = { onSectionChange(AppSection.HOME) },
-            onMic = { onSectionChange(AppSection.HOME) },
             onTools = { onSectionChange(AppSection.TOOLS) },
             onProfile = { onSectionChange(AppSection.PROFILE) }
         )
@@ -1155,7 +1137,6 @@ private fun ProfileScreen(
             selected = AppSection.PROFILE,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = { onSectionChange(AppSection.HOME) },
-            onMic = { onSectionChange(AppSection.HOME) },
             onTools = { onSectionChange(AppSection.TOOLS) },
             onProfile = { onSectionChange(AppSection.PROFILE) }
         )
@@ -1203,7 +1184,11 @@ private fun ProfileRow(label: String, value: String) {
 private fun ChatScreen(
     messages: List<ChatMessage>,
     onBack: () -> Unit,
-    onSend: (String) -> Unit
+    onSend: (String) -> Unit,
+    voiceEnabled: Boolean,
+    onVoiceEnabledChange: (Boolean) -> Unit,
+    listening: Boolean,
+    onTalk: () -> Unit,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -1304,7 +1289,7 @@ private fun ChatScreen(
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedTextField(
                 value = draft,
@@ -1322,15 +1307,10 @@ private fun ChatScreen(
             )
             Box(
                 Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(
-                        Brush.linearGradient(
-                            listOf(
-                                if (draft.isBlank()) Color(0xFF1E293B) else Cyan,
-                                if (draft.isBlank()) Color(0xFF1E293B) else Purple
-                            )
-                        )
+                        if (draft.isNotBlank()) Cyan else Color(0xFF1E293B)
                     )
                     .clickable(enabled = draft.isNotBlank()) {
                         val text = draft.trim()
@@ -1343,8 +1323,31 @@ private fun ChatScreen(
             ) {
                 Icon(Icons.Filled.Send, contentDescription = "Send", tint = Color.White)
             }
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Cyan.copy(0.20f), Purple.copy(0.20f))
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        if (listening) Purple.copy(alpha = 0.8f) else Cyan.copy(alpha = 0.4f),
+                        RoundedCornerShape(22.dp)
+                    )
+                    .clickable(onClick = onTalk),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Mic,
+                    contentDescription = "Voice input",
+                    tint = if (listening) Purple else Cyan,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
-        Spacer(Modifier.navigationBarsPadding())
     }
 }
 
@@ -1376,7 +1379,6 @@ private fun BottomBar(
     selected: AppSection,
     onHome: () -> Unit,
     onChat: () -> Unit,
-    onMic: () -> Unit,
     onTools: () -> Unit,
     onProfile: () -> Unit
 ) {
@@ -1398,16 +1400,6 @@ private fun BottomBar(
     ) {
         NavItem("Home", Icons.Filled.Home, selected == AppSection.HOME, onHome)
         NavItem("Chat", Icons.Filled.Chat, false, onChat)
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Cyan, Purple)))
-                .clickable(onClick = onMic),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Mic, contentDescription = "Talk to Monika", tint = Color.White)
-        }
         NavItem("Tools", Icons.Filled.AutoAwesome, selected == AppSection.TOOLS, onTools)
         NavItem("Profile", Icons.Filled.Person, selected == AppSection.PROFILE, onProfile)
     }
