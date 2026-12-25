@@ -25,7 +25,9 @@ import com.monika.assistant.ai.IntentParser
 import com.monika.assistant.ai.IntentResult
 import com.monika.assistant.ai.MonikaApiClient
 import com.monika.assistant.ui.MonikaHomeScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
@@ -193,6 +195,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return stripped.ifEmpty { "Hello Monika" }
     }
 
+    /**
+     * Asks the Worker /intent route first. A whitelisted action runs on the device and
+     * its result is shown. A plain reply is shown as-is. Malformed action JSON, or a
+     * missing /intent route, falls back to normal chat. Network calls stay on IO.
+     */
+    private suspend fun answerMessage(text: String, history: List<ChatHistoryItem>): String {
+        val raw = try {
+            withContext(Dispatchers.IO) { api.intent(text, history) }
+        } catch (e: Exception) {
+            Log.w("MonikaChat", "Intent route unavailable, using chat: ${e.message}")
+            return withContext(Dispatchers.IO) { api.chat(text, history) }
+        }
+        return when (val parsed = intentParser.parse(raw)) {
+            is IntentResult.Action -> {
+                val actionResult = deviceActionHandler.handle(parsed)
+                if (parsed.reply.isNotBlank()) "${parsed.reply}\n${actionResult.message}"
+                else actionResult.message
+            }
+            is IntentResult.ReplyOnly -> parsed.reply
+            is IntentResult.Error -> withContext(Dispatchers.IO) { api.chat(text, history) }
+        }
+    }
+
     private fun sendUserMessage(rawText: String, openChat: Boolean) {
         val text = rawText.trim()
         if (text.isEmpty()) return
@@ -209,7 +234,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         lifecycleScope.launch {
             val reply = runCatching {
-                api.chat(text, history)
+                answerMessage(text, history)
             }.getOrElse { error ->
                 val errorMsg = error.message ?: "Unknown error"
                 Log.e("MonikaChat", "AI chat failed: $errorMsg")

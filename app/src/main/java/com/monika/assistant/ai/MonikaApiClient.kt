@@ -107,6 +107,42 @@ class MonikaApiClient(
         }
     }
 
+    /** Raw action JSON from the Worker's /intent route. IntentParser validates it. */
+    fun intent(userMessage: String, history: List<ChatHistoryItem> = emptyList()): String {
+        if (proxyUrl.contains("your-worker-name")) {
+            throw MonikaApiException("Monika's AI worker is not configured yet.")
+        }
+
+        val historyJson = JSONArray()
+        history.takeLast(MAX_HISTORY_ITEMS).forEach { item ->
+            historyJson.put(
+                JSONObject()
+                    .put("role", item.role)
+                    .put("content", item.text)
+            )
+        }
+        val body = JSONObject()
+            .put("message", userMessage)
+            .put("history", historyJson)
+            .toString()
+
+        val request = requestBuilder("/intent")
+            .post(body.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        return client.newCall(request).execute().use { response ->
+            val code = response.code
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw MonikaApiException(errorMessage(raw, "Intent request failed (HTTP $code)."))
+            }
+            if (raw.isBlank()) {
+                throw MonikaApiException("Intent request failed (HTTP $code): empty response body.")
+            }
+            raw
+        }
+    }
+
     private fun requestBuilder(path: String): Request.Builder {
         val base = proxyUrl.trimEnd('/')
         return Request.Builder()
