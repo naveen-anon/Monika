@@ -2,6 +2,7 @@ package com.monika.assistant.ai
 
 import android.app.Activity
 import android.app.SearchManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -67,12 +68,15 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
             "search_web" -> {
                 val query = actionResult.args["query"] ?: ""
-                openUrl("https://www.google.com/search?q=" + java.net.URLEncoder.encode(query, "UTF-8"), "web search")
+                openUrl(WebActions.searchUrl(query), "web search")
             }
             "search_store" -> {
                 val query = actionResult.args["query"] ?: ""
-                openUrl("https://www.google.com/search?tbm=shop&q=" + java.net.URLEncoder.encode(query, "UTF-8"), "shopping search")
+                val store = actionResult.args["store"] ?: "google_shopping"
+                searchStore(query, store)
             }
+            "open_url" -> openSafeUrl(actionResult.args["url"] ?: "")
+            "open_play_store" -> openPlayStore(actionResult.args["package"] ?: "")
             else -> DeviceActionResult(
                 success = false,
                 message = "Unknown action: ${actionResult.action}"
@@ -490,6 +494,38 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
 
     fun release() {
         mediaPlayer.release()
+    }
+
+    private fun openSafeUrl(url: String): DeviceActionResult {
+        val clean = url.trim()
+        if (!WebActions.isHttpsUrl(clean)) {
+            return DeviceActionResult(success = false, message = "Only https links can be opened.")
+        }
+        return openUrl(clean, "page")
+    }
+
+    private fun searchStore(query: String, store: String): DeviceActionResult {
+        val url = WebActions.storeSearchUrl(store, query)
+            ?: return DeviceActionResult(
+                success = false,
+                message = "Unknown store '$store'. Try amazon, flipkart, or google_shopping."
+            )
+        return openUrl(url, "$store search")
+    }
+
+    private fun openPlayStore(pkg: String): DeviceActionResult {
+        val name = pkg.trim()
+        if (!WebActions.isValidPackageName(name)) {
+            return DeviceActionResult(success = false, message = "That is not a valid app package name.")
+        }
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse(WebActions.marketUrl(name)))
+        market.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(market)
+            DeviceActionResult(success = true, message = "Opening Play Store for $name.")
+        } catch (e: ActivityNotFoundException) {
+            openUrl(WebActions.playStoreWebUrl(name), "Play Store page for $name")
+        }
     }
 
     private fun openUrl(urlString: String, label: String): DeviceActionResult {
