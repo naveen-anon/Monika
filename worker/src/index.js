@@ -93,6 +93,16 @@ async function routeRequest(request, env) {
     return handleChat(request, env);
   }
 
+  if (path === "/intent") {
+    if (request.method !== "POST") {
+      return methodNotAllowed("POST");
+    }
+    if (!isAuthorized(request, env)) {
+      return errorResponse("Unauthorized.", 401, "unauthorized");
+    }
+    return handleIntent(request, env);
+  }
+
   if (path === "/tts") {
     if (request.method !== "POST") {
       return methodNotAllowed("POST");
@@ -115,6 +125,123 @@ function healthResponse(env) {
       appSharedSecret: isConfigured(env.APP_SHARED_SECRET),
     },
   });
+}
+
+const INTENT_SYSTEM_PROMPT = [
+  "You are Moni, the device assistant inside the Monika app.",
+  "Decide whether the user wants one of the device actions listed below.",
+  "Reply with ONLY one JSON object and no other text, in this exact shape:",
+  "{\"action\": \"<action name or null>\", \"args\": {}, \"reply\": \"<short reply>\"}",
+  "Use \"action\": null for normal chat or when no action is needed.",
+  "Allowed actions and their args:",
+  "open_app {\"app\": name}, open_url {\"url\": https link}, search_web {\"query\"}, search_store {\"query\", \"store\": amazon|flipkart|google_shopping}, open_play_store {\"package\": e.g. com.whatsapp}, toggle_torch {}, set_volume {\"direction\": up|down, \"level\": 0-100}, set_brightness {\"level\": 0-100}, open_settings_panel {}, search_contacts {\"query\"}, call_contact {\"number\"}, dial_number {\"number\"}, search_photos {\"query\"}, play_music {\"query\"}, answer_call {}, end_call {}.",
+  "Reply in the user's language. If the user writes Hinglish, reply in Hinglish.",
+  "Never invent an action outside this list. Never put code or shell commands in args.",
+].join(" ");
+
+async function handleIntent(request, env) {
+  const payload = await readJsonObject(request);
+  const { message, history } = validateChatPayload(payload);
+  const apiKey = env.GROQ_API_KEY;
+
+  if (!isConfigured(apiKey)) {
+    return errorResponse(
+      "Chat service is not configured.",
+      503,
+      "service_unavailable",
+    );
+  }
+
+  const model = getConfigString(env.GROQ_MODEL, DEFAULT_GROQ_MODEL);
+  const requestBody = {
+    model,
+    messages: [
+      { role: "system", content: INTENT_SYSTEM_PROMPT },
+      ...history,
+      { role: "user", content: message },
+    ],
+    temperature: 0.2,
+    max_tokens: 1024,
+    stream: false,
+  };
+
+  let upstream;
+  try {
+    upstream = await fetch(GROQ_CHAT_URL, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (isTimeoutError(error)) {
+      return errorResponse("Chat service timed out.", 504, "upstream_timeout");
+    }
+    console.error("Groq intent request failed", error?.name ?? "UnknownError");
+    return errorResponse(
+      "Chat service is temporarily unavailable.",
+      502,
+      "upstream_error",
+    );
+  }
+
+  if (!upstream.ok) {
+    console.error("Groq intent request failed", upstream.status);
+    return errorResponse(
+      "Chat service is temporarily unavailable.",
+      502,
+      "upstream_error",
+    );
+  }
+
+  let responseBody;
+  try {
+    responseBody = await upstream.json();
+  } catch {
+    console.error("Groq returned an invalid intent response");
+    return errorResponse(
+      "Chat service is temporarily unavailable.",
+      502,
+      "upstream_error",
+    );
+  }
+
+  const content = extractChatReply(responseBody);
+  if (!content) {
+    console.error("Groq returned an empty intent response");
+    return errorResponse(
+      "Chat service is temporarily unavailable.",
+      502,
+      "upstream_error",
+    );
+  }
+
+  return jsonResponse(toIntentPayload(content));
+}
+
+/** Turns model text into { action, args, reply }. Non-JSON text becomes a plain reply. */
+function toIntentPayload(content) {
+  const text = content
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  try {
+    const parsed = JSON.parse(text);
+    if (isPlainObject(parsed) && typeof parsed.reply === "string") {
+      return {
+        action: typeof parsed.action === "string" ? parsed.action : null,
+        args: isPlainObject(parsed.args) ? parsed.args : {},
+        reply: parsed.reply,
+      };
+    }
+  } catch {
+    // Not JSON: fall through and return the text as a plain reply.
+  }
+  return { action: null, args: {}, reply: content.trim() };
 }
 
 async function handleChat(request, env) {
