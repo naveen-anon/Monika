@@ -90,21 +90,20 @@ test("POST /chat returns a generic error for a Hugging Face failure", async () =
   assert.doesNotMatch(JSON.stringify(body), /hf_test_token|rejected by/);
 });
 
-test("POST /tts returns MP3 bytes from Google Neural2", async () => {
+test("POST /tts returns MP3 bytes and calls ElevenLabs", async () => {
   const calls = [];
   const audio = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00, 0x01, 0x02]);
-  const audioContent = Buffer.from(audio).toString("base64");
   globalThis.fetch = async (url, options) => {
     calls.push({ url, options });
-    return new Response(JSON.stringify({ audioContent }), {
+    return new Response(audio, {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "audio/mpeg" },
     });
   };
 
   const response = await worker.fetch(
     jsonRequest("/tts", { text: "Hello from Monika" }),
-    { GOOGLE_TTS_API_KEY: "g_test_key" },
+    { ELEVENLABS_API_KEY: "el_test_key" },
   );
 
   assert.equal(response.status, 200);
@@ -117,13 +116,12 @@ test("POST /tts returns MP3 bytes from Google Neural2", async () => {
   assert.equal(calls.length, 1);
   assert.equal(
     calls[0].url,
-    "https://texttospeech.googleapis.com/v1/text:synthesize",
+    "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
   );
-  assert.equal(calls[0].options.headers["x-goog-api-key"], "g_test_key");
+  assert.equal(calls[0].options.headers["xi-api-key"], "el_test_key");
   assert.deepEqual(JSON.parse(calls[0].options.body), {
-    input: { text: "Hello from Monika" },
-    voice: { languageCode: "en-IN", name: "en-IN-Neural2-A" },
-    audioConfig: { audioEncoding: "MP3" },
+    text: "Hello from Monika",
+    model: "eleven_multilingual_v2",
   });
 });
 
@@ -190,7 +188,7 @@ test("GET /health reports configuration without exposing secrets", async () => {
     new Request("https://worker.test/health"),
     {
       HF_TOKEN: "hf_do_not_expose",
-      GOOGLE_TTS_API_KEY: "g_do_not_expose",
+      ELEVENLABS_API_KEY: "el_do_not_expose",
       APP_SHARED_SECRET: "app_do_not_expose",
     },
   );
@@ -201,9 +199,9 @@ test("GET /health reports configuration without exposing secrets", async () => {
     status: "ok",
     configured: {
       huggingFaceToken: true,
-      googleTtsApiKey: true,
+      elevenLabsApiKey: true,
       appSharedSecret: true,
     },
   });
-  assert.doesNotMatch(JSON.stringify(body), /hf_do_not_expose|g_do_not_expose|app_do_not_expose/);
+  assert.doesNotMatch(JSON.stringify(body), /hf_do_not_expose|el_do_not_expose|app_do_not_expose/);
 });

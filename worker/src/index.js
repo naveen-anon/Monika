@@ -1,8 +1,9 @@
-const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GOOGLE_TTS_URL = "https://texttospeech.googleapis.com/v1/text:synthesize";
+const HF_CHAT_URL = "https://router.huggingface.co/v1/chat/completions";
+const ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech";
 
-const DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant";
-const DEFAULT_GOOGLE_TTS_VOICE = "en-IN-Neural2-A";
+const DEFAULT_HF_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash";
+const DEFAULT_ELEVENLABS_MODEL = "eleven_multilingual_v2";
+const DEFAULT_ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM";
 
 const MAX_REQUEST_BYTES = 128 * 1024;
 const MAX_CHAT_MESSAGE_CHARS = 4_000;
@@ -110,8 +111,8 @@ function healthResponse(env) {
   return jsonResponse({
     status: "ok",
     configured: {
-      groqApiKey: isConfigured(env.GROQ_API_KEY),
-      googleTtsApiKey: isConfigured(env.GOOGLE_TTS_API_KEY),
+      huggingFaceToken: isConfigured(env.HF_TOKEN),
+      elevenLabsApiKey: isConfigured(env.ELEVENLABS_API_KEY),
       appSharedSecret: isConfigured(env.APP_SHARED_SECRET),
     },
   });
@@ -120,9 +121,9 @@ function healthResponse(env) {
 async function handleChat(request, env) {
   const payload = await readJsonObject(request);
   const { message, history } = validateChatPayload(payload);
-  const apiKey = env.GROQ_API_KEY;
+  const token = env.HF_TOKEN;
 
-  if (!isConfigured(apiKey)) {
+  if (!isConfigured(token)) {
     return errorResponse(
       "Chat service is not configured.",
       503,
@@ -130,7 +131,7 @@ async function handleChat(request, env) {
     );
   }
 
-  const model = getConfigString(env.GROQ_MODEL, DEFAULT_GROQ_MODEL);
+  const model = getConfigString(env.HF_MODEL, DEFAULT_HF_MODEL);
   const requestBody = {
     model,
     messages: [
@@ -139,17 +140,17 @@ async function handleChat(request, env) {
       { role: "user", content: message },
     ],
     temperature: 0.7,
-    max_tokens: 1024,
+    max_tokens: 300,
     stream: false,
   };
 
   let upstream;
   try {
-    upstream = await fetch(GROQ_CHAT_URL, {
+    upstream = await fetch(HF_CHAT_URL, {
       method: "POST",
       headers: {
         Accept: "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(requestBody),
@@ -163,7 +164,7 @@ async function handleChat(request, env) {
         "upstream_timeout",
       );
     }
-    console.error("Groq request failed", error?.name ?? "UnknownError");
+    console.error("Hugging Face request failed", error?.name ?? "UnknownError");
     return errorResponse(
       "Chat service is temporarily unavailable.",
       502,
@@ -172,7 +173,7 @@ async function handleChat(request, env) {
   }
 
   if (!upstream.ok) {
-    console.error("Groq request failed", upstream.status);
+    console.error("Hugging Face request failed", upstream.status);
     return errorResponse(
       "Chat service is temporarily unavailable.",
       502,
@@ -184,7 +185,7 @@ async function handleChat(request, env) {
   try {
     responseBody = await upstream.json();
   } catch {
-    console.error("Groq returned an invalid response");
+    console.error("Hugging Face returned an invalid response");
     return errorResponse(
       "Chat service is temporarily unavailable.",
       502,
@@ -194,7 +195,7 @@ async function handleChat(request, env) {
 
   const reply = extractChatReply(responseBody);
   if (!reply) {
-    console.error("Groq returned an invalid response");
+    console.error("Hugging Face returned an invalid response");
     return errorResponse(
       "Chat service is temporarily unavailable.",
       502,
@@ -208,7 +209,7 @@ async function handleChat(request, env) {
 async function handleTts(request, env) {
   const payload = await readJsonObject(request);
   const text = validateTtsPayload(payload);
-  const apiKey = env.GOOGLE_TTS_API_KEY;
+  const apiKey = env.ELEVENLABS_API_KEY;
 
   if (!isConfigured(apiKey)) {
     return errorResponse(
@@ -218,27 +219,26 @@ async function handleTts(request, env) {
     );
   }
 
-  const voiceName = getConfigString(
-    env.GOOGLE_TTS_VOICE,
-    DEFAULT_GOOGLE_TTS_VOICE,
+  const voiceId = getConfigString(
+    env.ELEVENLABS_VOICE_ID,
+    DEFAULT_ELEVENLABS_VOICE_ID,
   );
-  // "en-IN-Neural2-A" -> "en-IN"
-  const languageCode = voiceName.split("-").slice(0, 2).join("-");
+  const model = getConfigString(
+    env.ELEVENLABS_MODEL,
+    DEFAULT_ELEVENLABS_MODEL,
+  );
+  const endpoint = `${ELEVENLABS_TTS_URL}/${encodeURIComponent(voiceId)}`;
 
   let upstream;
   try {
-    upstream = await fetch(GOOGLE_TTS_URL, {
+    upstream = await fetch(endpoint, {
       method: "POST",
       headers: {
-        Accept: "application/json",
+        Accept: "audio/mpeg",
         "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
+        "xi-api-key": apiKey,
       },
-      body: JSON.stringify({
-        input: { text },
-        voice: { languageCode, name: voiceName },
-        audioConfig: { audioEncoding: "MP3" },
-      }),
+      body: JSON.stringify({ text, model }),
       signal: AbortSignal.timeout(TTS_TIMEOUT_MS),
     });
   } catch (error) {
@@ -249,7 +249,7 @@ async function handleTts(request, env) {
         "upstream_timeout",
       );
     }
-    console.error("Google TTS request failed", error?.name ?? "UnknownError");
+    console.error("ElevenLabs request failed", error?.name ?? "UnknownError");
     return errorResponse(
       "Text-to-speech service is temporarily unavailable.",
       502,
@@ -258,7 +258,7 @@ async function handleTts(request, env) {
   }
 
   if (!upstream.ok) {
-    console.error("Google TTS request failed", upstream.status);
+    console.error("ElevenLabs request failed", upstream.status);
     return errorResponse(
       "Text-to-speech service is temporarily unavailable.",
       502,
@@ -266,12 +266,29 @@ async function handleTts(request, env) {
     );
   }
 
-  // Google returns JSON: { "audioContent": "<base64 MP3>" }
+  const upstreamType = getConfigString(
+    upstream.headers.get("content-type"),
+    "",
+  )
+    .split(";", 1)[0]
+    .trim()
+    .toLowerCase();
+  if (
+    upstreamType &&
+    upstreamType !== "audio/mpeg" &&
+    upstreamType !== "application/octet-stream"
+  ) {
+    console.error("ElevenLabs returned an invalid response");
+    return errorResponse(
+      "Text-to-speech service is temporarily unavailable.",
+      502,
+      "upstream_error",
+    );
+  }
+
   let audio;
   try {
-    const bytes = await readResponseBytes(upstream, MAX_TTS_RESPONSE_BYTES);
-    const data = JSON.parse(new TextDecoder().decode(bytes));
-    audio = decodeBase64(data?.audioContent);
+    audio = await readResponseBytes(upstream, MAX_TTS_RESPONSE_BYTES);
   } catch (error) {
     if (isTimeoutError(error)) {
       return errorResponse(
@@ -280,10 +297,7 @@ async function handleTts(request, env) {
         "upstream_timeout",
       );
     }
-    console.error(
-      "Google TTS response could not be read",
-      error?.name ?? "UnknownError",
-    );
+    console.error("ElevenLabs response could not be read", error?.name ?? "UnknownError");
     return errorResponse(
       "Text-to-speech service is temporarily unavailable.",
       502,
@@ -291,8 +305,8 @@ async function handleTts(request, env) {
     );
   }
 
-  if (!audio || audio.byteLength === 0) {
-    console.error("Google TTS returned no audio");
+  if (audio.byteLength === 0) {
+    console.error("ElevenLabs returned an empty response");
     return errorResponse(
       "Text-to-speech service is temporarily unavailable.",
       502,
@@ -308,22 +322,6 @@ async function handleTts(request, env) {
       "Content-Type": "audio/mpeg",
     },
   });
-}
-
-function decodeBase64(value) {
-  if (typeof value !== "string" || value.length === 0) {
-    return null;
-  }
-  try {
-    const binary = atob(value);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
-  } catch {
-    return null;
-  }
 }
 
 function validateChatPayload(payload) {

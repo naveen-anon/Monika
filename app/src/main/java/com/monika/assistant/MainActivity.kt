@@ -3,6 +3,7 @@ package com.monika.assistant
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -18,9 +19,15 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.monika.assistant.ai.ChatHistoryItem
 import com.monika.assistant.ai.MonikaApiClient
 import com.monika.assistant.ui.MonikaHomeScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
@@ -35,6 +42,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
+    private var mediaPlayer: MediaPlayer? = null
 
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -69,7 +77,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     if (!enabled) stopVoicePlayback()
                 },
                 onTestVoice = {
-                    speak("Hi! I'm Monika. Your device voice is ready to talk with you.")
+                    speak("Hi! I'm Monika. Your ElevenLabs voice is ready to talk with you.")
                 },
                 onClearChat = {
                     messages.clear()
@@ -85,38 +93,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
             val preferred = when (Locale.getDefault().language) {
-                "hi" -> android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI
-                else -> android.speech.tts.TextToSpeech.Engine.LANGUAGE_ENGLISH_US
+                "hi" -> Locale("hi", "IN")
+                else -> Locale.US
             }
-            tts?.language = android.speech.tts.Locale(getLanguageCode(preferred), getCountryCode(preferred))
+            tts?.language = preferred
             tts?.setSpeechRate(0.96f)
             tts?.setPitch(1.08f)
-            selectFemaleVoice()
-        }
-    }
-
-    private fun getLanguageCode(lang: String): String {
-        return when (lang) {
-            android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI -> "hi"
-            else -> "en"
-        }
-    }
-
-    private fun getCountryCode(lang: String): String {
-        return when (lang) {
-            android.speech.tts.TextToSpeech.Engine.LANGUAGE_HINDI -> "IN"
-            else -> "US"
-        }
-    }
-
-    private fun selectFemaleVoice() {
-        val voices = tts?.availableVoices ?: emptyList()
-        for (voice in voices) {
-            val name = voice.name.toLowerCase()
-            if (name.contains("female") || name.contains("woman") || name.contains("girl")) {
-                tts?.setVoice(voice)
-                return
-            }
         }
     }
 
@@ -225,7 +207,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         lifecycleScope.launch {
             val reply = runCatching {
-                api.chat(text, history)
+                withContext(Dispatchers.IO) { api.chat(text, history) }
             }.getOrElse { error ->
                 val errorMsg = error.message ?: "Unknown error"
                 Log.e("MonikaChat", "AI chat failed: $errorMsg")
@@ -239,7 +221,51 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun speak(text: String) {
         if (!voiceEnabled || text.isBlank()) return
-        speakWithAndroidTts(text)
+        lifecycleScope.launch {
+            val audio = runCatching {
+                withContext(Dispatchers.IO) { api.synthesize(text) }
+            }.getOrNull()
+            if (audio != null && audio.isNotEmpty()) {
+                playElevenLabsAudio(audio, text)
+            } else {
+                speakWithAndroidTts(text)
+            }
+        }
+    }
+
+    private fun playElevenLabsAudio(audio: ByteArray, fallbackText: String) {
+        stopVoicePlayback()
+        val file = File(cacheDir, "monika_reply_${System.currentTimeMillis()}.mp3")
+        runCatching { file.writeBytes(audio) }.onFailure {
+            speakWithAndroidTts(fallbackText)
+            return
+        }
+
+        mediaPlayer = MediaPlayer().apply {
+            setOnPreparedListener { player ->
+                player.start()
+            }
+            setOnCompletionListener {
+                it.release()
+                if (mediaPlayer === it) mediaPlayer = null
+                file.delete()
+            }
+            setOnErrorListener { player, _, _ ->
+                player.release()
+                if (mediaPlayer === player) mediaPlayer = null
+                file.delete()
+                speakWithAndroidTts(fallbackText)
+                true
+            }
+            runCatching {
+                setDataSource(file.absolutePath)
+                prepareAsync()
+            }.onFailure {
+                release()
+                if (mediaPlayer === this) mediaPlayer = null
+                file.delete()
+            }
+        }
     }
 
     private fun speakWithAndroidTts(text: String) {
@@ -248,6 +274,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun stopVoicePlayback() {
+        mediaPlayer?.runCatching { stop() }
+        mediaPlayer?.release()
+        mediaPlayer = null
         if (ttsReady) tts?.stop()
     }
 
