@@ -16,15 +16,17 @@ import java.security.MessageDigest
 /**
  * APK download and install. Every step asks the user first.
  * Nothing installs silently: Android's installer always asks for confirmation.
+ * The pending download is saved, so it survives activity recreation.
  */
 class ApkActions(private val activity: Activity, private val context: Context) {
 
-    private data class Pending(val file: File, val expectedSha: String?, val downloadId: Long)
+    private data class Pending(val fileName: String, val expectedSha: String?, val downloadId: Long)
 
-    private var pending: Pending? = null
+    private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private var pending: Pending? = loadPending()
 
     fun requestDownload(url: String, expectedSha: String?): DeviceActionResult {
-        val cleanUrl = url.trim()
+        val cleanUrl = normalizeScheme(url)
         if (!WebActions.isApkUrl(cleanUrl)) {
             return DeviceActionResult(
                 success = false,
@@ -60,17 +62,18 @@ class ApkActions(private val activity: Activity, private val context: Context) {
     }
 
     fun requestInstall(): DeviceActionResult {
-        val current = pending
+        // Capture the download now. The confirm button must install this one, not whatever is pending later.
+        val target = pending
             ?: return DeviceActionResult(
                 success = false,
                 message = "No downloaded APK to install. Download one first."
             )
         showConfirm(
             title = "Install app?",
-            message = "File: ${current.file.name}\nAndroid will ask you to confirm the install.",
+            message = "File: ${target.fileName}\nAndroid will ask you to confirm the install.",
             positive = "Install"
         ) {
-            installPending()
+            installDownload(target)
         }
         return DeviceActionResult(
             success = true,
@@ -80,8 +83,7 @@ class ApkActions(private val activity: Activity, private val context: Context) {
     }
 
     private fun startDownload(url: String, fileName: String, sha: String?) {
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        if (dir == null) {
+        val dir = downloadDir() ?: run {
             toast("Storage is not available.")
             return
         }
@@ -95,32 +97,67 @@ class ApkActions(private val activity: Activity, private val context: Context) {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val id = manager.enqueue(request)
-        pending = Pending(file = file, expectedSha = sha, downloadId = id)
+        setPending(Pending(fileName, sha, id))
         toast("Download started: $fileName")
     }
 
-    private fun installPending() {
-        val current = pending
-        if (current == null) {
-            toast("Nothing to install.")
+    private fun installDownload(target: Pending) {
+        when (downloadStatus(target.downloadId)) {
+            DownloadManager.STATUS_SUCCESSFUL -> Unit
+            DownloadManager.STATUS_FAILED -> {
+                clearPending(target)
+                toast("The download failed. Ask me to download it again.")
+                return
+            }
+            -1 -> {
+                clearPending(target)
+                toast("That download no longer exists. Download it again.")
+                return
+            }
+            else -> {
+                toast("The download is not finished yet.")
+                return
+            }
+        }
+
+        val dir = downloadDir() ?: run {
+            toast("Storage is not available.")
             return
         }
-        if (!isDownloadComplete(current.downloadId)) {
-            toast("The download is not finished yet.")
-            return
-        }
-        if (!current.file.exists()) {
-            pending = null
+        val file = File(dir, target.fileName)
+        if (!file.exists()) {
+            clearPending(target)
             toast("The downloaded file is missing.")
             return
         }
-        val expected = current.expectedSha
-        if (expected != null && !sha256OfFile(current.file).equals(expected, ignoreCase = true)) {
-            current.file.delete()
-            pending = null
-            toast("SHA-256 does not match. The file was deleted and not installed.")
+
+        val expected = target.expectedSha
+        if (expected == null) {
+            startInstall(file)
             return
         }
+
+        // Hashing a large APK can take a while, so it runs off the main thread.
+        toast("Checking the file...")
+        Thread {
+            val actual = try {
+                sha256OfFile(file)
+            } catch (e: Exception) {
+                ""
+            }
+            activity.runOnUiThread {
+                if (actual.equals(expected, ignoreCase = true)) {
+                    startInstall(file)
+                } else {
+                    file.delete()
+                    clearPending(target)
+                    toast("SHA-256 does not match. The file was deleted and not installed.")
+                }
+            }
+        }.start()
+    }
+
+    private fun startInstall(file: File) {
         if (!context.packageManager.canRequestPackageInstalls()) {
             toast("Allow installs from Monika on the next screen, then try again.")
             activity.startActivity(
@@ -132,7 +169,7 @@ class ApkActions(private val activity: Activity, private val context: Context) {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
-            current.file
+            file
         )
         val install = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
@@ -140,15 +177,47 @@ class ApkActions(private val activity: Activity, private val context: Context) {
         activity.startActivity(install)
     }
 
-    private fun isDownloadComplete(id: Long): Boolean {
+    /** Returns the DownloadManager status for this id, or -1 if the download is unknown. */
+    private fun downloadStatus(id: Long): Int {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val cursor = manager.query(DownloadManager.Query().setFilterById(id)) ?: return false
+        val cursor = manager.query(DownloadManager.Query().setFilterById(id)) ?: return -1
         return cursor.use { c ->
-            c.moveToFirst() &&
-                c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) ==
-                DownloadManager.STATUS_SUCCESSFUL
+            if (c.moveToFirst()) {
+                c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            } else {
+                -1
+            }
         }
     }
+
+    private fun loadPending(): Pending? {
+        val name = prefs.getString("file", null) ?: return null
+        val id = prefs.getLong("id", -1L)
+        if (id < 0L) return null
+        return Pending(name, prefs.getString("sha", null), id)
+    }
+
+    private fun setPending(value: Pending?) {
+        pending = value
+        val editor = prefs.edit()
+        if (value == null) {
+            editor.clear()
+        } else {
+            editor.putString("file", value.fileName)
+            editor.putLong("id", value.downloadId)
+            editor.putString("sha", value.expectedSha)
+        }
+        editor.apply()
+    }
+
+    private fun clearPending(target: Pending) {
+        if (pending == target) setPending(null)
+    }
+
+    private fun downloadDir(): File? = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+
+    private fun normalizeScheme(url: String): String =
+        url.trim().replaceFirst(Regex("^https://", RegexOption.IGNORE_CASE), "https://")
 
     private fun sha256OfFile(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -175,5 +244,9 @@ class ApkActions(private val activity: Activity, private val context: Context) {
 
     private fun toast(text: String) {
         Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+    }
+
+    private companion object {
+        const val PREFS = "apk_pending"
     }
 }
