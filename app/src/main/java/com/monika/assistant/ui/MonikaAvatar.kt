@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 import kotlin.random.Random
 
 /** Expressions Monika can show while she listens, thinks and replies. */
-enum class MonikaMood { IDLE, LISTENING, THINKING, HAPPY, SURPRISED }
+enum class MonikaMood { IDLE, LISTENING, THINKING, HAPPY, SURPRISED, TALKING }
 
 /**
  * Data-driven avatar asset set. Maps each mood to a drawable resource name.
@@ -143,6 +143,7 @@ fun MonikaAvatar(
     }
 
     val faceResource = when {
+        mood == MonikaMood.TALKING -> assets.talk
         mood == MonikaMood.LISTENING -> assets.listen
         mood == MonikaMood.SURPRISED -> assets.surprise
         mood == MonikaMood.HAPPY -> assets.happy

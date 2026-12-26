@@ -357,6 +357,7 @@ private fun CharacterHero(listening: Boolean, statusLine: String, userName: Stri
     }
 
     val mood = when {
+        speaking -> MonikaMood.TALKING
         listening -> MonikaMood.LISTENING
         celebrating -> MonikaMood.HAPPY
         statusLine.contains("Thinking", ignoreCase = true) -> MonikaMood.THINKING
