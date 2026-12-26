@@ -38,7 +38,9 @@ val WHITELISTED_ACTIONS = setOf(
     "answer_call",
     "end_call",
     "open_url",
-    "open_play_store"
+    "open_play_store",
+    "download_apk",
+    "install_apk"
 )
 
 class IntentParser {

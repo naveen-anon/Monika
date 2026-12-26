@@ -27,6 +27,7 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     private val cameraManager: CameraManager? =
         context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
     private val mediaPlayer: MediaPlayer = MediaPlayer()
+    private val apkActions = ApkActions(activity, context)
 
     fun handle(actionResult: IntentResult.Action): DeviceActionResult {
         return when (actionResult.action) {
@@ -78,6 +79,8 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
             "open_url" -> openSafeUrl(actionResult.args["url"] ?: "")
             "open_play_store" -> openPlayStore(actionResult.args["package"] ?: "")
+            "download_apk" -> apkActions.requestDownload(actionResult.args["url"] ?: "", actionResult.args["sha256"])
+            "install_apk" -> apkActions.requestInstall()
             else -> DeviceActionResult(
                 success = false,
                 message = "Unknown action: ${actionResult.action}"
