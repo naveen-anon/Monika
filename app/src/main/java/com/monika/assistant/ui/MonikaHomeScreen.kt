@@ -148,6 +148,7 @@ fun MonikaHomeScreen(
         AppSection.HOME -> HomeContent(
             userName = userName,
             listening = listening,
+            speaking = speaking,
             statusLine = statusLine,
             messages = messages,
             onTalk = onTalk,
@@ -176,6 +177,7 @@ fun MonikaHomeScreen(
 private fun HomeContent(
     userName: String,
     listening: Boolean,
+    speaking: Boolean,
     statusLine: String,
     messages: List<ChatMessage>,
     onTalk: () -> Unit,
@@ -217,7 +219,7 @@ private fun HomeContent(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { GreetingCard(userName) }
-            item { CharacterHero(listening, statusLine, userName) }
+            item { CharacterHero(listening, speaking, statusLine, userName) }
             if (messages.isNotEmpty()) {
                 item { ChatPreviewCard(messages.takeLast(3), onChat) }
             }
@@ -346,7 +348,12 @@ private fun GreetingCard(name: String) {
 }
 
 @Composable
-private fun CharacterHero(listening: Boolean, statusLine: String, userName: String) {
+private fun CharacterHero(
+    listening: Boolean,
+    speaking: Boolean,
+    statusLine: String,
+    userName: String
+) {
     var celebrating by remember { mutableStateOf(false) }
     LaunchedEffect(statusLine) {
         if (statusLine.startsWith("Ready")) {
