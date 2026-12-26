@@ -110,6 +110,7 @@ private data class InfoDialog(val title: String, val body: String)
 
 @Composable
 fun MonikaHomeScreen(
+    speaking: Boolean = false,
     userName: String,
     listening: Boolean,
     statusLine: String,
@@ -393,7 +394,7 @@ private fun CharacterHero(listening: Boolean, statusLine: String, userName: Stri
         }
 
         Spacer(Modifier.height(8.dp))
-        MonikaAvatar(mood = mood, modifier = Modifier.fillMaxWidth().height(460.dp))
+        MoniAvatarView(talking = speaking, modifier = Modifier.fillMaxWidth().height(460.dp))
         Spacer(Modifier.height(4.dp))
 
         GlassCard {

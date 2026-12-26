@@ -8,6 +8,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var deviceActionHandler: DeviceActionHandler
 
     private var listening by mutableStateOf(false)
+    private var speaking by mutableStateOf(false)
     private var showChat by mutableStateOf(false)
     private var statusLine by mutableStateOf("Tap the mic or say Hey Moni")
     private var voiceEnabled by mutableStateOf(true)
@@ -60,12 +62,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
 
         tts = TextToSpeech(this, this)
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                runOnUiThread { speaking = true }
+            }
+
+            override fun onDone(utteranceId: String?) {
+                runOnUiThread { speaking = false }
+            }
+
+            override fun onError(utteranceId: String?) {
+                runOnUiThread { speaking = false }
+            }
+
+            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                runOnUiThread { speaking = false }
+            }
+        })
         deviceActionHandler = DeviceActionHandler(this, this)
 
         setContent {
             MonikaHomeScreen(
                 userName = "there",
                 listening = listening,
+                speaking = speaking,
                 statusLine = statusLine,
                 messages = messages,
                 showChat = showChat,
