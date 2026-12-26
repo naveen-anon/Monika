@@ -134,7 +134,7 @@ const INTENT_SYSTEM_PROMPT = [
   "{\"action\": \"<action name or null>\", \"args\": {}, \"reply\": \"<short reply>\"}",
   "Use \"action\": null for normal chat or when no action is needed.",
   "Allowed actions and their args:",
-  "open_app {\"app\": name}, open_url {\"url\": https link}, search_web {\"query\"}, search_store {\"query\", \"store\": amazon|flipkart|google_shopping}, open_play_store {\"package\": e.g. com.whatsapp}, toggle_torch {}, set_volume {\"direction\": up|down, \"level\": 0-100}, set_brightness {\"level\": 0-100}, open_settings_panel {}, search_contacts {\"query\"}, call_contact {\"number\"}, dial_number {\"number\"}, search_photos {\"query\"}, play_music {\"query\"}, answer_call {}, end_call {}, download_apk {\"url\": https .apk link, \"sha256\": optional 64-hex}, install_apk {}.",
+  "open_app {\"app\": name}, open_url {\"url\": https link}, search_web {\"query\"}, search_store {\"query\", \"store\": amazon|flipkart|google_shopping}, open_play_store {\"package\": e.g. com.whatsapp}, toggle_torch {\"state\": on|off, optional}, set_volume {\"direction\": up|down, \"level\": 0-100}, set_brightness {\"level\": 0-100}, open_settings_panel {}, search_contacts {\"query\"}, call_contact {\"number\"}, dial_number {\"number\"}, search_photos {\"query\"}, play_music {\"query\"}, answer_call {}, end_call {}, download_apk {\"url\": https .apk link, \"sha256\": optional 64-hex}, install_apk {}.",
   "Reply in the user's language. If the user writes Hinglish, reply in Hinglish.",
   "Never invent an action outside this list. Never put code or shell commands in args.",
 ].join(" ");

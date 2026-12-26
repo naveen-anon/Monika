@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
+androidx.core.content.ContextCompat
+android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
@@ -29,10 +31,43 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
     private val mediaPlayer: MediaPlayer = MediaPlayer()
     private val apkActions = ApkActions(activity, context)
 
+    /** A clear failure when a protected action lacks its runtime permission. Null means OK. */
+    private fun permissionProblem(action: String): DeviceActionResult? {
+        val (permission, label) = when (action) {
+            "search_contacts" -> Pair(Manifest.permission.READ_CONTACTS, "Contacts")
+            "search_photos" -> Pair(photoPermission(), "Photos")
+            "play_music" -> Pair(audioPermission(), "Music")
+            "answer_call" -> Pair(Manifest.permission.ANSWER_PHONE_CALLS, "Phone call")
+            else -> return null
+        }
+        if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+        return DeviceActionResult(
+            success = false,
+            message = "$label permission is needed. Allow it in Settings > Apps > Monika > Permissions, then try again."
+        )
+    }
+
+    private fun photoPermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    private fun audioPermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
     fun handle(actionResult: IntentResult.Action): DeviceActionResult {
+        permissionProblem(actionResult.action)?.let { return it }
         return when (actionResult.action) {
             "open_app" -> openApp(actionResult.args)
-            "toggle_torch" -> toggleTorch()
+            "toggle_torch" -> toggleTorch(actionResult.args)
             "set_volume" -> setVolume(actionResult.args)
             "set_brightness" -> setBrightness(actionResult.args)
             "open_settings_panel" -> openSettingsPanel()
@@ -125,73 +160,67 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
     }
 
-    private fun toggleTorch(): DeviceActionResult {
-        val cameraIdList = cameraManager?.cameraIdList ?: return DeviceActionResult(
-            success = false,
-            message = "Camera manager not available."
-        )
+    private var torchOn = false
 
-        if (cameraIdList.isEmpty()) {
-            return DeviceActionResult(
-                success = false,
-                message = "No camera available on this device."
-            )
+    private fun toggleTorch(args: Map<String, String>): DeviceActionResult {
+        val manager = cameraManager
+            ?: return DeviceActionResult(success = false, message = "Camera manager not available.")
+        val cameraIds = manager.cameraIdList
+        if (cameraIds.isEmpty()) {
+            return DeviceActionResult(success = false, message = "No camera available on this device.")
         }
 
-        var torchCameraId: String? = null
-        for (id in cameraIdList) {
+        // Prefer the back camera, which is the one with the flash.
+        var torchCameraId: String = cameraIds.first()
+        for (id in cameraIds) {
             try {
-                val characteristics = cameraManager!!.getCameraCharacteristics(id)
-                val facing = characteristics.get(CameraCharacteristics.LENS_FACING)
+                val facing = manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)
                 if (facing == CameraCharacteristics.LENS_FACING_BACK) {
                     torchCameraId = id
                     break
                 }
             } catch (e: Exception) {
+                // Skip cameras whose characteristics cannot be read.
             }
         }
-        if (torchCameraId == null) {
-            torchCameraId = cameraIdList.first()
-        }
 
-        try {
-            cameraManager!!.setTorchMode(torchCameraId!!, true)
-            return DeviceActionResult(
-                success = true,
-                message = "Torch on"
-            )
+        val wanted = when (args["state"]?.lowercase()) {
+            "on" -> true
+            "off" -> false
+            else -> !torchOn
+        }
+        return try {
+            manager.setTorchMode(torchCameraId, wanted)
+            torchOn = wanted
+            DeviceActionResult(success = true, message = if (wanted) "Torch on" else "Torch off")
         } catch (e: Exception) {
-            return DeviceActionResult(
-                success = false,
-                message = "Could not toggle torch: ${e.message}"
-            )
+            DeviceActionResult(success = false, message = "Could not change the torch: ${e.message}")
         }
     }
 
     private fun setVolume(args: Map<String, String>): DeviceActionResult {
-        val direction = args["direction"]?.lowercase()
         val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val step = maxOf(1, maxVolume / 10)
 
-        val newVolume = when (direction) {
-            "up" -> (current + 5).coerceAtMost(maxVolume)
-            "down" -> (current - 5).coerceAtLeast(0)
+        val newVolume = when (args["direction"]?.lowercase()) {
+            "up" -> (current + step).coerceAtMost(maxVolume)
+            "down" -> (current - step).coerceAtLeast(0)
             "mute" -> 0
             else -> {
-                args["level"]?.toIntOrNull()?.let { level ->
-                    level.coerceIn(0, maxVolume)
-                } ?: return DeviceActionResult(
-                    success = false,
-                    message = "Specify volume direction: up, down, mute, or level."
-                )
+                // "level" is a percentage from 0 to 100, as the Worker prompt describes.
+                val percent = args["level"]?.toIntOrNull()
+                    ?: return DeviceActionResult(
+                        success = false,
+                        message = "Say volume up, down, mute, or a level from 0 to 100."
+                    )
+                Math.round(percent.coerceIn(0, 100) * maxVolume / 100f)
             }
         }
 
         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
-        return DeviceActionResult(
-            success = true,
-            message = "Volume set to ${(newVolume * 100 / maxVolume)}%"
-        )
+        val shown = if (maxVolume > 0) newVolume * 100 / maxVolume else 0
+        return DeviceActionResult(success = true, message = "Volume set to $shown%")
     }
 
     private fun setBrightness(args: Map<String, String>): DeviceActionResult {
@@ -201,32 +230,25 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
                 message = "Brightness control needs WRITE_SETTINGS permission."
             )
         }
-
-        val levelStr = args["level"] ?: args["brightness"]
-        val level = levelStr?.toIntOrNull()
-        if (level == null) {
-            return DeviceActionResult(
+        // "level" is a percentage from 0 to 100. The system scale is 0 to 255.
+        val percent = (args["level"] ?: args["brightness"])?.toIntOrNull()
+            ?: return DeviceActionResult(
                 success = false,
-                message = "Specify brightness level (0-255)."
+                message = "Say brightness as a level from 0 to 100."
             )
-        }
-
-        val clampedLevel = level.coerceIn(0, 255)
-        try {
+        val clamped = percent.coerceIn(0, 100)
+        val raw = Math.round(clamped * 255 / 100f)
+        return try {
+            // Manual mode, so the auto-brightness sensor does not override the value.
             Settings.System.putInt(
                 context.contentResolver,
-                Settings.System.SCREEN_BRIGHTNESS,
-                clampedLevel
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
             )
-            return DeviceActionResult(
-                success = true,
-                message = "Brightness set to $clampedLevel"
-            )
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, raw)
+            DeviceActionResult(success = true, message = "Brightness set to $clamped%")
         } catch (e: Exception) {
-            return DeviceActionResult(
-                success = false,
-                message = "Could not set brightness: ${e.message}"
-            )
+            DeviceActionResult(success = false, message = "Could not set brightness: ${e.message}")
         }
     }
 
@@ -373,7 +395,10 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
 
         try {
-            telecomManager.endCall()
+            val ended = telecomManager.endCall()
+            if (!ended) {
+                return DeviceActionResult(success = false, message = "No active call to end.")
+            }
             return DeviceActionResult(success = true, message = "Call ended.")
         } catch (e: Exception) {
             return DeviceActionResult(
