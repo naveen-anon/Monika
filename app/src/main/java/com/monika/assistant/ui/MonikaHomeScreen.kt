@@ -1,4 +1,10 @@
 package com.monika.assistant.ui
+import androidx.compose.runtime.mutableStateMapOf
+import android.widget.Toast
+import android.net.Uri
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.Context
 import java.util.Locale
 import java.util.Date
 import java.text.SimpleDateFormat
@@ -197,6 +203,7 @@ private fun HomeContent(
 ) {
     var infoDialog by remember { mutableStateOf<InfoDialog?>(null) }
     val live = rememberLiveHome()
+    var toolDialog by remember { mutableStateOf<ToolSpec?>(null) }
     var devices by remember {
         mutableStateOf(
             listOf(
@@ -256,8 +263,8 @@ private fun HomeContent(
                     infoDialog = InfoDialog(event.title, eventDetail(event))
                 }
             }
-            item { AiToolsGrid(onToolPrompt) }
-            item { ShortcutsCard(onToolPrompt) }
+            item { AiToolsGrid { key -> toolDialog = toolSpecFor(key, live) } }
+            item { ShortcutsCard { key -> toolDialog = toolSpecFor(key, live) } }
             item { LiveDeviceCard(live.device) }
             item { Spacer(Modifier.height(8.dp)) }
         }
@@ -273,6 +280,17 @@ private fun HomeContent(
 
     infoDialog?.let { dialog ->
         InfoAlertDialog(dialog, onDismiss = { infoDialog = null })
+    }
+
+    toolDialog?.let { spec ->
+        ToolInputDialog(
+            spec = spec,
+            onSend = { prompt ->
+                onToolPrompt(prompt)
+                toolDialog = null
+            },
+            onDismiss = { toolDialog = null }
+        )
     }
 }
 
@@ -710,7 +728,7 @@ private fun AiToolsGrid(onUse: (String) -> Unit) {
                                     Purple.copy(alpha = 0.30f),
                                     RoundedCornerShape(16.dp)
                                 )
-                                .clickable { onUse(tool.prompt) }
+                                .clickable { onUse(tool.label) }
                                 .padding(vertical = 14.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -775,7 +793,7 @@ private fun ShortcutsCard(onUse: (String) -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onUse(shortcut.prompt) }
+                        .clickable { onUse(shortcut.title) }
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1693,3 +1711,177 @@ private fun insightDetail(m: LiveMeetings?): String {
 
 private fun eventDetail(e: LiveEvent): String =
     "${formatClock(e.startMillis)} · ${durationText(e)}\n\nFrom your calendar."
+
+
+// -----------------------------------------------------------
+// Working tools: each one asks for real input, then sends a
+// complete prompt to Moni. Email opens the phone's email app.
+// -----------------------------------------------------------
+
+private data class ToolField(
+    val key: String,
+    val hint: String,
+    val singleLine: Boolean = false,
+    val optional: Boolean = false
+)
+
+private data class ToolSpec(
+    val title: String,
+    val fields: List<ToolField>,
+    val isEmail: Boolean = false,
+    val build: (Map<String, String>) -> String
+)
+
+private fun toolSpecFor(key: String, live: LiveHomeState): ToolSpec? = when (key) {
+    "Summarize" -> ToolSpec(
+        title = "Summarize",
+        fields = listOf(ToolField("text", "Paste the text to summarize")),
+        build = { v -> "Summarize the following into clear bullet points:\n\n${v["text"].orEmpty()}" }
+    )
+    "Translate" -> ToolSpec(
+        title = "Translate",
+        fields = listOf(
+            ToolField("text", "Text to translate"),
+            ToolField("to", "Target language, e.g. Hindi", singleLine = true)
+        ),
+        build = { v -> "Translate the following into ${v["to"].orEmpty()}, naturally:\n\n${v["text"].orEmpty()}" }
+    )
+    "Write" -> ToolSpec(
+        title = "Write",
+        fields = listOf(
+            ToolField("goal", "What do you want to write?"),
+            ToolField("tone", "Tone, e.g. polite and friendly", singleLine = true)
+        ),
+        build = { v ->
+            "Draft a polished message. Goal: ${v["goal"].orEmpty()}. Tone: ${v["tone"].orEmpty()}. Keep it concise."
+        }
+    )
+    "Analyze" -> ToolSpec(
+        title = "Analyze",
+        fields = listOf(ToolField("data", "Paste data or describe the topic")),
+        build = { v ->
+            "Analyze this and list the patterns, risks and useful insights:\n\n${v["data"].orEmpty()}"
+        }
+    )
+    "Design" -> ToolSpec(
+        title = "Design",
+        fields = listOf(ToolField("product", "What is the product or screen?")),
+        build = { v ->
+            "Suggest a practical UI design direction for: ${v["product"].orEmpty()}. " +
+                "Include layout, colors and key components."
+        }
+    )
+    "Code" -> ToolSpec(
+        title = "Code",
+        fields = listOf(ToolField("task", "Describe the task and paste code if any")),
+        build = { v ->
+            "Help me with this coding task. Explain the fix or the code clearly:\n\n${v["task"].orEmpty()}"
+        }
+    )
+    "Meeting Summary" -> ToolSpec(
+        title = "Meeting Summary",
+        fields = listOf(ToolField("notes", "Paste your meeting notes")),
+        build = { v ->
+            "Summarize these meeting notes: decisions, action items with owners, and next steps.\n\n" +
+                v["notes"].orEmpty()
+        }
+    )
+    "Email Assistant" -> ToolSpec(
+        title = "Email Assistant",
+        isEmail = true,
+        fields = listOf(
+            ToolField("to", "Recipient email", singleLine = true),
+            ToolField("subject", "Subject", singleLine = true),
+            ToolField("purpose", "What should the email say?")
+        ),
+        build = { v ->
+            "Draft a professional email. To: ${v["to"].orEmpty()}. Subject: ${v["subject"].orEmpty()}. " +
+                "Purpose: ${v["purpose"].orEmpty()}. Keep it polite and concise."
+        }
+    )
+    "Study Helper" -> ToolSpec(
+        title = "Study Helper",
+        fields = listOf(
+            ToolField("topic", "Topic", singleLine = true),
+            ToolField("level", "Your level, e.g. beginner", singleLine = true)
+        ),
+        build = { v ->
+            "Explain ${v["topic"].orEmpty()} simply for a ${v["level"].orEmpty()}. " +
+                "Use short steps and one example."
+        }
+    )
+    "Plan My Day" -> {
+        val events = live.meetings?.events.orEmpty()
+        val calendar = if (events.isEmpty()) {
+            "no events in my calendar today"
+        } else {
+            events.joinToString("; ") { "${formatClock(it.startMillis)} ${it.title} (${durationText(it)})" }
+        }
+        ToolSpec(
+            title = "Plan My Day",
+            fields = listOf(ToolField("tasks", "Tasks, deadlines and free time (optional)", optional = true)),
+            build = { v ->
+                "Plan my day. Today's calendar: $calendar. My tasks: " +
+                    v["tasks"].orEmpty().ifBlank { "none given" } +
+                    ". Give a time-blocked plan and prioritize."
+            }
+        )
+    }
+    else -> null
+}
+
+@Composable
+private fun ToolInputDialog(spec: ToolSpec, onSend: (String) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val values = remember(spec.title) { mutableStateMapOf<String, String>() }
+    val ready = spec.fields.all { it.optional || !values[it.key].isNullOrBlank() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(spec.title, color = TextMain) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                spec.fields.forEach { field ->
+                    OutlinedTextField(
+                        value = values[field.key].orEmpty(),
+                        onValueChange = { values[field.key] = it },
+                        label = { Text(field.hint, fontSize = 12.sp) },
+                        singleLine = field.singleLine,
+                        minLines = if (field.singleLine) 1 else 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ready, onClick = { onSend(spec.build(values.toMap())) }) {
+                Text("Ask Moni", color = if (ready) Cyan else TextDim)
+            }
+        },
+        dismissButton = {
+            Row {
+                if (spec.isEmail) {
+                    TextButton(enabled = ready, onClick = { openEmailApp(context, values.toMap()) }) {
+                        Text("Open in Email", color = if (ready) Cyan else TextDim)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = TextDim.copy(alpha = 0.9f))
+                }
+            }
+        }
+    )
+}
+
+private fun openEmailApp(context: Context, values: Map<String, String>) {
+    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).apply {
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(values["to"].orEmpty()))
+        putExtra(Intent.EXTRA_SUBJECT, values["subject"].orEmpty())
+        putExtra(Intent.EXTRA_TEXT, values["purpose"].orEmpty())
+    }
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No email app found on this phone.", Toast.LENGTH_LONG).show()
+    }
+}
