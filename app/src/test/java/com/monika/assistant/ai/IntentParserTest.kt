@@ -12,8 +12,8 @@ class IntentParserTest {
         val json = """{"action":"toggle_torch","args":{},"reply":"Toggling torch."}"""
         val result = parser.parse(json)
 
-        assertTrue(result is IntentParser.IntentResult.Action)
-        val action = result as IntentParser.IntentResult.Action
+        assertTrue(result is IntentResult.Action)
+        val action = result as IntentResult.Action
         assertEquals("toggle_torch", action.action)
         assertEquals("Toggling torch.", action.reply)
         assertTrue(action.args.isEmpty())
@@ -24,8 +24,8 @@ class IntentParserTest {
         val json = """{"action":"set_volume","args":{"direction":"up"},"reply":"Volume up."}"""
         val result = parser.parse(json)
 
-        assertTrue(result is IntentParser.IntentResult.Action)
-        val action = result as IntentParser.IntentResult.Action
+        assertTrue(result is IntentResult.Action)
+        val action = result as IntentResult.Action
         assertEquals("set_volume", action.action)
         assertEquals("up", action.args["direction"])
         assertEquals("Volume up.", action.reply)
@@ -36,8 +36,8 @@ class IntentParserTest {
         val json = """{"action":"delete_all_files","args":{},"reply":"I can't do that."}"""
         val result = parser.parse(json)
 
-        assertTrue(result is IntentParser.IntentResult.ReplyOnly)
-        val replyOnly = result as IntentParser.IntentResult.ReplyOnly
+        assertTrue(result is IntentResult.ReplyOnly)
+        val replyOnly = result as IntentResult.ReplyOnly
         assertEquals("I can't do that.", replyOnly.reply)
     }
 
@@ -45,8 +45,8 @@ class IntentParserTest {
     fun `malformed JSON returns Error`() {
         val result = parser.parse("{not valid json}")
 
-        assertTrue(result is IntentParser.IntentResult.Error)
-        val error = result as IntentParser.IntentResult.Error
+        assertTrue(result is IntentResult.Error)
+        val error = result as IntentResult.Error
         assertTrue(error.message.contains("Invalid JSON"))
     }
 
@@ -54,7 +54,7 @@ class IntentParserTest {
     fun `empty response returns Error`() {
         val result = parser.parse("")
 
-        assertTrue(result is IntentParser.IntentResult.Error)
+        assertTrue(result is IntentResult.Error)
     }
 
     @Test
@@ -62,8 +62,8 @@ class IntentParserTest {
         val json = """{"reply":"Hello there!"}"""
         val result = parser.parse(json)
 
-        assertTrue(result is IntentParser.IntentResult.ReplyOnly)
-        assertEquals("Hello there!", (result as IntentParser.IntentResult.ReplyOnly).reply)
+        assertTrue(result is IntentResult.ReplyOnly)
+        assertEquals("Hello there!", (result as IntentResult.ReplyOnly).reply)
     }
 
     @Test
@@ -71,7 +71,7 @@ class IntentParserTest {
         val json = """{"args":{}}"""
         val result = parser.parse(json)
 
-        assertTrue(result is IntentParser.IntentResult.Error)
+        assertTrue(result is IntentResult.Error)
     }
 
     @Test
@@ -80,8 +80,8 @@ class IntentParserTest {
         val result = parser.parse(json)
 
         // Should NOT execute — unknown action returns ReplyOnly
-        assertTrue(result is IntentParser.IntentResult.ReplyOnly)
-        assertEquals("I won't do that.", (result as IntentParser.IntentResult.ReplyOnly).reply)
+        assertTrue(result is IntentResult.ReplyOnly)
+        assertEquals("I won't do that.", (result as IntentResult.ReplyOnly).reply)
     }
 
     @Test
@@ -90,8 +90,8 @@ class IntentParserTest {
         val result = parser.parse(json)
 
         // Action is whitelisted, args are passed as-is (caller validates)
-        assertTrue(result is IntentParser.IntentResult.Action)
-        val action = result as IntentParser.IntentResult.Action
+        assertTrue(result is IntentResult.Action)
+        val action = result as IntentResult.Action
         assertEquals("open_app", action.action)
         assertEquals("; rm -rf /", action.args["packageName"])
     }
@@ -108,29 +108,29 @@ class IntentParserTest {
         for (action in actions) {
             val json = """{"action":"$action","args":{},"reply":"Doing $action."}"""
             val result = parser.parse(json)
-            assertTrue("Action $action should be accepted", result is IntentParser.IntentResult.Action)
+            assertTrue("Action $action should be accepted", result is IntentResult.Action)
         }
     }
 
     @Test
     fun `whitelist contains expected actions`() {
-        assertTrue("open_app" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("toggle_torch" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("set_volume" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("set_brightness" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("open_settings_panel" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("search_contacts" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("call_contact" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("dial_number" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("answer_call" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("end_call" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("search_photos" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("play_music" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("search_web" in IntentParser.WHITELISTED_ACTIONS)
-        assertTrue("search_store" in IntentParser.WHITELISTED_ACTIONS)
+        assertTrue("open_app" in WHITELISTED_ACTIONS)
+        assertTrue("toggle_torch" in WHITELISTED_ACTIONS)
+        assertTrue("set_volume" in WHITELISTED_ACTIONS)
+        assertTrue("set_brightness" in WHITELISTED_ACTIONS)
+        assertTrue("open_settings_panel" in WHITELISTED_ACTIONS)
+        assertTrue("search_contacts" in WHITELISTED_ACTIONS)
+        assertTrue("call_contact" in WHITELISTED_ACTIONS)
+        assertTrue("dial_number" in WHITELISTED_ACTIONS)
+        assertTrue("answer_call" in WHITELISTED_ACTIONS)
+        assertTrue("end_call" in WHITELISTED_ACTIONS)
+        assertTrue("search_photos" in WHITELISTED_ACTIONS)
+        assertTrue("play_music" in WHITELISTED_ACTIONS)
+        assertTrue("search_web" in WHITELISTED_ACTIONS)
+        assertTrue("search_store" in WHITELISTED_ACTIONS)
         // Non-whitelisted
-        assertFalse("delete_all_files" in IntentParser.WHITELISTED_ACTIONS)
-        assertFalse("format_disk" in IntentParser.WHITELISTED_ACTIONS)
-        assertFalse("shell_exec" in IntentParser.WHITELISTED_ACTIONS)
+        assertFalse("delete_all_files" in WHITELISTED_ACTIONS)
+        assertFalse("format_disk" in WHITELISTED_ACTIONS)
+        assertFalse("shell_exec" in WHITELISTED_ACTIONS)
     }
 }

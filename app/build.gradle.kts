@@ -55,4 +55,5 @@ dependencies {
 
     // JUnit 4 — EPL-2.0, ~400KB — for JVM unit tests (IntentParser, permission logic, URL builders)
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20231013")
 }
