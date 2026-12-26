@@ -1,4 +1,16 @@
 package com.monika.assistant.ui
+import java.util.Locale
+import java.util.Date
+import java.text.SimpleDateFormat
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.Manifest
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -148,7 +160,6 @@ fun MonikaHomeScreen(
         AppSection.HOME -> HomeContent(
             userName = userName,
             listening = listening,
-            speaking = speaking,
             statusLine = statusLine,
             messages = messages,
             onTalk = onTalk,
@@ -177,7 +188,6 @@ fun MonikaHomeScreen(
 private fun HomeContent(
     userName: String,
     listening: Boolean,
-    speaking: Boolean,
     statusLine: String,
     messages: List<ChatMessage>,
     onTalk: () -> Unit,
@@ -186,6 +196,7 @@ private fun HomeContent(
     onSectionChange: (AppSection) -> Unit
 ) {
     var infoDialog by remember { mutableStateOf<InfoDialog?>(null) }
+    val live = rememberLiveHome()
     var devices by remember {
         mutableStateOf(
             listOf(
@@ -219,67 +230,35 @@ private fun HomeContent(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { GreetingCard(userName) }
-            item { CharacterHero(listening, speaking, statusLine, userName) }
+            item { CharacterHero(listening, statusLine, userName) }
             if (messages.isNotEmpty()) {
                 item { ChatPreviewCard(messages.takeLast(3), onChat) }
             }
-            item { MicOrb(listening, onTalk) }
             item {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(Modifier.weight(1f)) {
-                        WeatherCard {
-                            infoDialog = InfoDialog(
-                                "Weather details",
-                                "Partly cloudy · 24°C\n\nWind: 9 km/h\nHumidity: 62%\nSunrise: 06:12\nSunset: 18:42\n\nForecast: mild with a light evening breeze."
-                            )
+                        LiveWeatherCard(live.weather) {
+                            infoDialog = InfoDialog("Weather", weatherDetail(live.weather))
                         }
                     }
                     Box(Modifier.weight(1f)) {
-                        AiInsightsCard {
-                            infoDialog = InfoDialog(
-                                "AI Insights",
-                                "Your focus score is 76, up 18% from yesterday.\n\nMonika noticed that your most productive window is usually 9:30–11:30 AM. Keep notifications muted during that time for an even better session."
-                            )
+                        LiveInsightsCard(live.meetings) {
+                            infoDialog = InfoDialog("Meetings today", insightDetail(live.meetings))
                         }
                     }
                 }
             }
             item {
-                ScheduleCard { item ->
-                    infoDialog = InfoDialog(
-                        item.title,
-                        "${item.time} · ${item.duration}\n\nMonika can remind you before this event and prepare a short checklist when the time arrives."
-                    )
+                LiveScheduleCard(live.meetings) { event ->
+                    infoDialog = InfoDialog(event.title, eventDetail(event))
                 }
             }
             item { AiToolsGrid(onToolPrompt) }
             item { ShortcutsCard(onToolPrompt) }
-            item {
-                ConnectedDevicesCard(
-                    devices = devices,
-                    onToggle = { selected ->
-                        devices = devices.map { device ->
-                            if (device.name == selected.name) {
-                                selected.copy(
-                                    online = !selected.online,
-                                    status = if (selected.online) "Offline" else "Connected"
-                                )
-                            } else device
-                        }
-                    }
-                )
-            }
-            item {
-                TrendingCard { title, meta ->
-                    infoDialog = InfoDialog(
-                        title,
-                        "$meta\n\nMonika prepared a quick overview and can turn this topic into a personalized briefing whenever you want."
-                    )
-                }
-            }
+            item { LiveDeviceCard(live.device) }
             item { Spacer(Modifier.height(8.dp)) }
         }
 
@@ -348,12 +327,7 @@ private fun GreetingCard(name: String) {
 }
 
 @Composable
-private fun CharacterHero(
-    listening: Boolean,
-    speaking: Boolean,
-    statusLine: String,
-    userName: String
-) {
+private fun CharacterHero(listening: Boolean, statusLine: String, userName: String) {
     var celebrating by remember { mutableStateOf(false) }
     LaunchedEffect(statusLine) {
         if (statusLine.startsWith("Ready")) {
@@ -1457,3 +1431,265 @@ private fun InfoAlertDialog(dialog: InfoDialog, onDismiss: () -> Unit) {
         }
     )
 }
+
+
+// -----------------------------------------------------------
+// Live home data: weather, calendar meetings, phone status
+// -----------------------------------------------------------
+
+@Composable
+private fun rememberLiveHome(): LiveHomeState {
+    val context = LocalContext.current
+    var weather by remember { mutableStateOf<LiveWeather?>(null) }
+    var meetings by remember { mutableStateOf<LiveMeetings?>(null) }
+    var device by remember { mutableStateOf(RealData.deviceStatus(context)) }
+    var refreshTick by remember { mutableStateOf(0) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        refreshTick++
+    }
+
+    LaunchedEffect(Unit) {
+        permissionLauncher.launch(
+            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALENDAR)
+        )
+    }
+
+    LaunchedEffect(refreshTick) {
+        meetings = withContext(Dispatchers.IO) { RealData.loadMeetings(context) }
+        weather = withContext(Dispatchers.IO) {
+            RealData.lastKnownLocation(context)?.let { loc ->
+                RealData.fetchWeather(loc.latitude, loc.longitude)
+            }
+        }
+        device = RealData.deviceStatus(context)
+    }
+
+    return LiveHomeState(weather, meetings, device)
+}
+
+@Composable
+private fun LiveWeatherCard(weather: LiveWeather?, onClick: () -> Unit) {
+    GlassCard {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onClick)
+        ) {
+            Text("WEATHER", color = TextDim.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            if (weather == null) {
+                Text(
+                    "Allow location to see the weather here.",
+                    color = TextDim.copy(alpha = 0.9f),
+                    fontSize = 12.sp
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${weather.temp}°", color = TextMain, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
+                    Icon(weatherIcon(weather.code), contentDescription = null, tint = Cyan.copy(alpha = 0.9f))
+                }
+                Text(weatherLabel(weather.code), color = TextDim.copy(alpha = 0.9f), fontSize = 12.sp)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    weather.days.forEach { day ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(day.label, color = TextDim.copy(alpha = 0.8f), fontSize = 9.sp)
+                            Icon(
+                                weatherIcon(day.code),
+                                contentDescription = null,
+                                tint = Cyan.copy(alpha = 0.8f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text("${day.temp}°", color = TextMain, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveInsightsCard(meetings: LiveMeetings?, onClick: () -> Unit) {
+    GlassCard {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onClick)
+        ) {
+            Text("MEETINGS TODAY", color = TextDim.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            if (meetings == null) {
+                Text(
+                    "Allow calendar access to see your meetings.",
+                    color = TextDim.copy(alpha = 0.9f),
+                    fontSize = 12.sp
+                )
+            } else {
+                Text("${meetings.todayCount}", color = TextMain, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${meetings.todayMinutes} min scheduled",
+                    color = TextDim.copy(alpha = 0.9f),
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(compareText(meetings), color = trendColor(meetings), fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveScheduleCard(meetings: LiveMeetings?, onSelect: (LiveEvent) -> Unit) {
+    val bars = listOf(Cyan, Purple, Orange, Green)
+    GlassCard {
+        Column {
+            SectionTitle("Today's Schedule")
+            when {
+                meetings == null -> Text(
+                    "Allow calendar access to see today's events.",
+                    color = TextDim.copy(alpha = 0.9f),
+                    fontSize = 12.sp
+                )
+                meetings.events.isEmpty() -> Text(
+                    "No events in your calendar today.",
+                    color = TextDim.copy(alpha = 0.9f),
+                    fontSize = 12.sp
+                )
+                else -> meetings.events.take(6).forEachIndexed { index, event ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelect(event) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(width = 3.dp, height = 28.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(bars[index % bars.size])
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            formatClock(event.startMillis),
+                            color = TextDim.copy(alpha = 0.9f),
+                            fontSize = 11.sp,
+                            modifier = Modifier.widthIn(min = 44.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            event.title,
+                            color = TextMain,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(durationText(event), color = TextDim.copy(alpha = 0.9f), fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveDeviceCard(device: LiveDevice) {
+    GlassCard {
+        Column {
+            SectionTitle("This phone")
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Battery", color = TextDim, fontSize = 13.sp)
+                Text(
+                    device.batteryPercent?.let { "$it%" } ?: "Unknown",
+                    color = TextMain,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Network", color = TextDim, fontSize = 13.sp)
+                Text(device.network, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+private fun weatherIcon(code: Int): ImageVector = when (code) {
+    0, 1 -> Icons.Filled.WbSunny
+    in 51..67, in 80..82 -> Icons.Filled.WaterDrop
+    in 71..77 -> Icons.Filled.AcUnit
+    in 95..99 -> Icons.Filled.Thunderstorm
+    else -> Icons.Filled.Cloud
+}
+
+private fun weatherLabel(code: Int): String = when (code) {
+    0 -> "Clear"
+    1 -> "Mainly clear"
+    2 -> "Partly cloudy"
+    3 -> "Overcast"
+    45, 48 -> "Fog"
+    in 51..57 -> "Drizzle"
+    in 61..67 -> "Rain"
+    in 71..77 -> "Snow"
+    in 80..82 -> "Showers"
+    in 95..99 -> "Thunderstorm"
+    else -> "Cloudy"
+}
+
+private fun compareText(m: LiveMeetings): String {
+    val today = m.todayMinutes
+    val yesterday = m.yesterdayMinutes
+    return when {
+        today == 0 && yesterday == 0 -> "No meetings today or yesterday"
+        yesterday == 0 -> "No meetings yesterday"
+        else -> {
+            val pct = ((today - yesterday) * 100) / yesterday
+            (if (pct >= 0) "+" else "") + "$pct% vs yesterday"
+        }
+    }
+}
+
+private fun trendColor(m: LiveMeetings): Color =
+    if (m.todayMinutes >= m.yesterdayMinutes) Green else Orange
+
+private fun formatClock(millis: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
+
+private fun durationText(e: LiveEvent): String {
+    if (e.allDay) return "All day"
+    val minutes = ((e.endMillis - e.startMillis) / 60000L).toInt()
+    return when {
+        minutes < 60 -> "$minutes min"
+        minutes % 60 == 0 -> "${minutes / 60} hr"
+        else -> "${minutes / 60} hr ${minutes % 60} min"
+    }
+}
+
+private fun weatherDetail(w: LiveWeather?): String {
+    if (w == null) return "Location is off or not granted, so the weather cannot be loaded."
+    return buildString {
+        append("${weatherLabel(w.code)} · ${w.temp}°C now\n\n")
+        w.days.forEach { append("${it.label}: ${it.temp}°C max\n") }
+        append("\nSource: Open-Meteo, using your last known location.")
+    }
+}
+
+private fun insightDetail(m: LiveMeetings?): String {
+    if (m == null) return "Calendar access is off."
+    return "Meetings today: ${m.todayCount} (${m.todayMinutes} min)\n" +
+        "Yesterday: ${m.yesterdayMinutes} min\n\n" +
+        "These numbers come from your calendar. Nothing is estimated."
+}
+
+private fun eventDetail(e: LiveEvent): String =
+    "${formatClock(e.startMillis)} · ${durationText(e)}\n\nFrom your calendar."

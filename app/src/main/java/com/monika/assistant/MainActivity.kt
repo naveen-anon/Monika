@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var listening by mutableStateOf(false)
     private var speaking by mutableStateOf(false)
     private var showChat by mutableStateOf(false)
-    private var statusLine by mutableStateOf("Tap the mic or say Hey Moni")
+    private var statusLine by mutableStateOf("Ask Moni anything in Chat")
     private var voiceEnabled by mutableStateOf(true)
     private val messages = mutableStateListOf<ChatMessage>()
 
