@@ -14,15 +14,33 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
 
 private const val AVATAR_URL = "https://appassets.androidplatform.net/assets/avatar/index.html"
+private const val MODEL_FILE = "moni.vrm"
 
 /**
- * Monika's 3D avatar: a VRM model rendered in a WebView, with idle motion,
- * blinking, and a mouth that moves while [talking] is true.
- * The model file goes in app/src/main/assets/avatar/moni.vrm.
+ * Monika's avatar. Uses the 3D VRM model when assets/avatar/moni.vrm exists.
+ * Otherwise it shows the 2D PNG avatar, so the home screen never goes blank.
  */
+@Composable
+fun MoniAvatarView(
+    talking: Boolean,
+    mood: MonikaMood = MonikaMood.IDLE,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val hasModel = remember(context) {
+        runCatching { context.assets.list("avatar")?.contains(MODEL_FILE) == true }
+            .getOrDefault(false)
+    }
+    if (hasModel) {
+        MoniWebAvatar(talking = talking, modifier = modifier)
+    } else {
+        MonikaAvatar(mood = mood, modifier = modifier)
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun MoniAvatarView(talking: Boolean, modifier: Modifier = Modifier) {
+private fun MoniWebAvatar(talking: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val assetLoader = remember(context) {
         WebViewAssetLoader.Builder()

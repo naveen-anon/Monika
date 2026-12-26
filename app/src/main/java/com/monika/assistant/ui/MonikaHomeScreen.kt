@@ -394,7 +394,7 @@ private fun CharacterHero(listening: Boolean, statusLine: String, userName: Stri
         }
 
         Spacer(Modifier.height(8.dp))
-        MoniAvatarView(talking = speaking, modifier = Modifier.fillMaxWidth().height(460.dp))
+        MoniAvatarView(talking = speaking, mood = mood, modifier = Modifier.fillMaxWidth().height(460.dp))
         Spacer(Modifier.height(4.dp))
 
         GlassCard {
