@@ -45,7 +45,8 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
             }
             "call_contact" -> {
                 val number = actionResult.args["number"] ?: ""
-                val direct = if (actionResult.args["direct"] == "true") true else false
+                // Voice commands never place a call directly. The user taps to call.
+                val direct = false
                 callContact(number, useDirectCall = direct)
             }
             "dial_number" -> {
