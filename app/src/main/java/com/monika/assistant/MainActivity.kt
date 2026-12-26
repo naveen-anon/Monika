@@ -276,6 +276,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        if (::deviceActionHandler.isInitialized) deviceActionHandler.release()
         speechRecognizer?.destroy()
         speechRecognizer = null
         stopVoicePlayback()
