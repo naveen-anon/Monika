@@ -1,11 +1,10 @@
 package com.monika.assistant.ai
 
+import android.Manifest
 import android.app.Activity
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
-androidx.core.content.ContextCompat
-android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
@@ -20,6 +19,7 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 
 class DeviceActionHandler(private val activity: Activity, private val context: Context) {
 

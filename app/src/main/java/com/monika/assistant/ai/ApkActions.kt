@@ -197,21 +197,21 @@ class ApkActions(private val activity: Activity, private val context: Context) {
         return Pending(name, prefs.getString("sha", null), id)
     }
 
-    private fun setPending(value: Pending?) {
+    private fun setPending(value: Pending) {
         pending = value
-        val editor = prefs.edit()
-        if (value == null) {
-            editor.clear()
-        } else {
-            editor.putString("file", value.fileName)
-            editor.putLong("id", value.downloadId)
-            editor.putString("sha", value.expectedSha)
-        }
-        editor.apply()
+        prefs.edit()
+            .putString("file", value.fileName)
+            .putLong("id", value.downloadId)
+            .putString("sha", value.expectedSha)
+            .apply()
     }
 
     private fun clearPending(target: Pending) {
-        if (pending == target) setPending(null)
+        if (pending == target) pending = null
+        // Saves and cleanup run on the UI thread, including the hash result callback.
+        if (prefs.getLong("id", -1L) == target.downloadId) {
+            prefs.edit().clear().apply()
+        }
     }
 
     private fun downloadDir(): File? = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
