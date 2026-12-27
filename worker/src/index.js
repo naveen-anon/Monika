@@ -1,3 +1,5 @@
+import { checkAccess, handleAuth } from "./auth.js";
+
 const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GOOGLE_TTS_URL = "https://texttospeech.googleapis.com/v1/text:synthesize";
 
@@ -75,6 +77,12 @@ export default {
 async function routeRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
+
+  const authResponse = await handleAuth(request, env, path);
+  if (authResponse) return authResponse;
+
+  const denied = await checkAccess(request, env, path);
+  if (denied) return denied;
 
   if (path === "/health") {
     if (request.method !== "GET") {
