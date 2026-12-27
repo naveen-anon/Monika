@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="monika_accessibility_description">Lets Monika turn the Wi-Fi or Bluetooth switch on or off when you ask. It acts only in Settings and does not read or send anything else.</string>
+</resources>

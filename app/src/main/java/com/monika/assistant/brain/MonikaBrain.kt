@@ -1,4 +1,9 @@
 package com.monika.assistant.brain
+import com.monika.assistant.accessibility.MonikaAccessibilityService
+import android.provider.ContactsContract
+import android.net.Uri
+import android.content.pm.PackageManager
+import android.Manifest
 
 import android.content.Context
 import android.content.Intent
@@ -32,6 +37,8 @@ object MonikaBrain {
         val cmd = text.lowercase(Locale.ROOT)
 
         greeting(cmd)?.let { return it }
+        messaging(context, text)?.let { return it }
+        wirelessToggle(context, cmd)?.let { return it }
         alarmOrReminder(context, cmd)?.let { return it }
         timer(context, cmd)?.let { return it }
         meeting(context, cmd, text)?.let { return it }
@@ -237,12 +244,6 @@ object MonikaBrain {
                     "Volume change allow nahi hua. Do Not Disturb check kijiye."
                 }
             }
-            cmd.contains("wifi") || cmd.contains("wi-fi") ->
-                return openSettings(context, Settings.ACTION_WIFI_SETTINGS,
-                    "Android ki wajah se app Wi-Fi ko direct on/off nahi kar sakti. Wi-Fi settings khol di hain.")
-            cmd.contains("bluetooth") ->
-                return openSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS,
-                    "App Bluetooth ko direct on/off nahi kar sakti. Bluetooth settings khol di hain.")
         }
         return null
     }
@@ -356,6 +357,98 @@ object MonikaBrain {
             while (pos < s.length && (s[pos].isDigit() || s[pos] == '.')) pos++
             if (start == pos) throw IllegalArgumentException("number expected")
             return s.substring(start, pos).toDouble()
+        }
+    }
+
+    // ---------- Wi-Fi and Bluetooth on/off (accessibility switch, only on request) ----------
+    private fun wirelessToggle(context: Context, cmd: String): String? {
+        val label = when {
+            cmd.contains("wifi") || cmd.contains("wi-fi") -> "Wi-Fi"
+            cmd.contains("bluetooth") -> "Bluetooth"
+            else -> return null
+        }
+        val wantsOn = Regex("""\b(on|chalu|enable|jalao)\b""").containsMatchIn(cmd)
+        val wantsOff = Regex("""\b(off|band|disable)\b""").containsMatchIn(cmd)
+        if (wantsOn == wantsOff) return null // both or neither is not a toggle request
+
+        if (!MonikaAccessibilityService.isEnabled()) {
+            openAccessibilitySettings(context)
+            return "$label ke liye Monika ki Accessibility permission on kijiye. Settings khol di hain. " +
+                "Agar app sideload ki hai to pehle App info se 'Allow restricted settings' chalu karna hoga."
+        }
+        val settingsIntent = if (label == "Wi-Fi") Intent(Settings.ACTION_WIFI_SETTINGS)
+        else Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+        MonikaAccessibilityService.request(label, wantsOn)
+        val state = if (wantsOn) "on" else "off"
+        return launch(context, settingsIntent,
+            "$label ko $state kar rahi hoon. Switch na badle to bataiye.", "Settings nahi khul paayi.")
+    }
+
+    private fun openAccessibilitySettings(context: Context) {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            // Settings screen unavailable; the reply below still tells the user what to do.
+        }
+    }
+
+    // ---------- WhatsApp and Telegram: opens the app, the user taps Send or Call ----------
+    private val waMessage = Regex("""(?i)^(?:whatsapp|wa)\s+message\s+(.+?)\s*:\s*(.+)$""")
+    private val waCall = Regex("""(?i)^(?:whatsapp|wa)\s+call\s+(.+)$""")
+    private val tgMessage = Regex("""(?i)^telegram\s+message\s*:?\s*(.+)$""")
+
+    private fun messaging(context: Context, original: String): String? {
+        waMessage.find(original)?.let { m ->
+            val name = m.groupValues[1].trim()
+            val body = m.groupValues[2].trim()
+            val number = phoneFor(context, name)
+                ?: return "$name ka number nahi mila. Contacts ki permission check kijiye."
+            return launch(context, waIntent(number, body),
+                "WhatsApp mein $name ka chat message ke saath khul gaya hai. Send aap dabayein.",
+                "WhatsApp nahi khul paya.")
+        }
+        waCall.find(original)?.let { m ->
+            val name = m.groupValues[1].trim()
+            val number = phoneFor(context, name)
+                ?: return "$name ka number nahi mila. Contacts ki permission check kijiye."
+            return launch(context, waIntent(number, ""),
+                "$name ka WhatsApp chat khul gaya hai. Call button aap dabayein.", "WhatsApp nahi khul paya.")
+        }
+        tgMessage.find(original)?.let { m ->
+            val intent = Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, m.groupValues[1].trim())
+                .setPackage("org.telegram.messenger")
+            return launch(context, intent,
+                "Telegram share screen khul gayi hai. Contact chunein aur send karein.",
+                "Telegram install nahi hai.")
+        }
+        return null
+    }
+
+    private fun waIntent(number: String, body: String): Intent {
+        val digits = number.filter { it.isDigit() }.let { if (it.length == 10) "91$it" else it }
+        val base = "https://wa.me/$digits"
+        val uri = if (body.isBlank()) Uri.parse(base) else Uri.parse("$base?text=${Uri.encode(body)}")
+        return Intent(Intent.ACTION_VIEW, uri)
+    }
+
+    private fun phoneFor(context: Context, name: String): String? {
+        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+        return try {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%$name%"),
+                null
+            )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        } catch (e: Exception) {
+            null
         }
     }
 
