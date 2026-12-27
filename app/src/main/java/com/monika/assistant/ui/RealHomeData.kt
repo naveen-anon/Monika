@@ -1,4 +1,8 @@
 package com.monika.assistant.ui
+import android.os.Build
+import android.media.AudioManager
+import android.media.AudioDeviceInfo
+import android.bluetooth.BluetoothManager
 
 import android.Manifest
 import android.content.Context
@@ -40,7 +44,12 @@ data class LiveMeetings(
             .sumOf { ((it.endMillis - it.startMillis) / 60000L).toInt() }
 }
 
-data class LiveDevice(val batteryPercent: Int?, val network: String)
+data class LiveDevice(
+    val batteryPercent: Int?,
+    val network: String,
+    val bluetoothOn: Boolean? = null,
+    val connectedBluetooth: List<String> = emptyList()
+)
 
 data class LiveHomeState(
     val weather: LiveWeather?,
@@ -166,7 +175,34 @@ object RealData {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
             else -> "Connected"
         }
-        return LiveDevice(battery, label)
+        return LiveDevice(battery, label, bluetoothOn(context), connectedBluetoothNames(context))
+    }
+
+    /** Bluetooth on/off. Null when the system withholds it (permission not granted). */
+    fun bluetoothOn(context: Context): Boolean? = try {
+        (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled
+    } catch (e: SecurityException) {
+        null
+    }
+
+    /** Names of the Bluetooth audio devices the phone is routing to (earbuds, headset, car, speaker). */
+    fun connectedBluetoothNames(context: Context): List<String> {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .filter {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            }
+            .map { device ->
+                device.productName?.toString()?.takeIf { name -> name.isNotBlank() } ?: "Bluetooth audio"
+            }
+            .distinct()
+    }
+
+    /** Runtime permissions the home screen asks for. Android 12+ needs its own Bluetooth grant. */
+    fun permissionsToRequest(): Array<String> {
+        val list = mutableListOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALENDAR)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) list.add(Manifest.permission.BLUETOOTH_CONNECT)
+        return list.toTypedArray()
     }
 
     private fun httpGet(url: String): String? {

@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         setContent {
             MonikaHomeScreen(
-                userName = "there",
+                userName = "sir",
                 listening = listening,
                 speaking = speaking,
                 statusLine = statusLine,

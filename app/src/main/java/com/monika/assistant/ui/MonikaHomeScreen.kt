@@ -453,9 +453,11 @@ private fun CharacterHero(
 private fun timeOfDayGreeting(): String {
     val hour = java.time.LocalTime.now().hour
     return when {
+        hour < 5 -> "Good night"
         hour < 12 -> "Good morning"
         hour < 17 -> "Good afternoon"
-        else -> "Good evening"
+        hour < 21 -> "Good evening"
+        else -> "Good night"
     }
 }
 
@@ -1013,8 +1015,8 @@ private fun ToolsScreen(
                             Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(CardBg)
-                                .border(1.dp, Cyan.copy(alpha = 0.20f), RoundedCornerShape(20.dp))
+                                .background(GlassFill)
+                                .border(1.dp, GlassEdge, RoundedCornerShape(20.dp))
                                 .clickable { onToolPrompt(tool.prompt) }
                                 .padding(18.dp)
                         ) {
@@ -1087,7 +1089,7 @@ private fun ProfileScreen(
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text(userName.replaceFirstChar { it.uppercase() }, color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("${timeOfDayGreeting()}, sir", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         Text("Monika profile & preferences", color = TextDim.copy(alpha = 0.9f), fontSize = 13.sp)
                     }
                 }
@@ -1295,8 +1297,8 @@ private fun ChatScreen(
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(CardBg)
-                                    .border(1.dp, Cyan.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+                                    .background(GlassFill)
+                                    .border(1.dp, GlassEdge, RoundedCornerShape(14.dp))
                                     .clickable { draft = prompt }
                                     .padding(horizontal = 16.dp, vertical = 14.dp)
                             ) {
@@ -1509,7 +1511,7 @@ private fun rememberLiveHome(): LiveHomeState {
 
     LaunchedEffect(Unit) {
         permissionLauncher.launch(
-            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALENDAR)
+            RealData.permissionsToRequest()
         )
     }
 
@@ -1660,23 +1662,35 @@ private fun LiveScheduleCard(meetings: LiveMeetings?, onSelect: (LiveEvent) -> U
 private fun LiveDeviceCard(device: LiveDevice) {
     GlassCard {
         Column {
-            SectionTitle("This phone")
+            SectionTitle("Devices")
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Battery", color = TextDim, fontSize = 13.sp)
-                Text(
-                    device.batteryPercent?.let { "$it%" } ?: "Unknown",
-                    color = TextMain,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            DeviceRow("Battery (phone)", device.batteryPercent?.let { "$it%" } ?: "Unknown")
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Network", color = TextDim, fontSize = 13.sp)
-                Text(device.network, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            }
+            DeviceRow("Network", device.network)
+            Spacer(Modifier.height(6.dp))
+            DeviceRow(
+                "Bluetooth",
+                when (device.bluetoothOn) {
+                    true -> "On"
+                    false -> "Off"
+                    null -> "Permission needed"
+                }
+            )
+            Spacer(Modifier.height(6.dp))
+            DeviceRow(
+                "Connected",
+                if (device.connectedBluetooth.isEmpty()) "No Bluetooth device"
+                else device.connectedBluetooth.joinToString(", ")
+            )
         }
+    }
+}
+
+@Composable
+private fun DeviceRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = TextDim, fontSize = 13.sp)
+        Text(value, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
