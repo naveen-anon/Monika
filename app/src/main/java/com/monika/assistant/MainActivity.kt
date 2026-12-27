@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 onChat = { showChat = true },
                 onBackFromChat = { showChat = false },
                 onSendText = { text -> sendUserMessage(text, openChat = false) },
-                onToolPrompt = { prompt -> sendUserMessage(prompt, openChat = true) },
+                onToolPrompt = { prompt -> sendUserMessage(prompt, openChat = false) },
                 onVoiceEnabledChange = { enabled ->
                     voiceEnabled = enabled
                     if (!enabled) stopVoicePlayback()
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         ?.firstOrNull()
                     val command = stripWakeWord(text)
                     if (!command.isNullOrBlank()) {
-                        sendUserMessage(command, openChat = true)
+                        sendUserMessage(command, openChat = false)
                     } else {
                         statusLine = "Didn't catch that. Tap the mic to try again"
                     }
