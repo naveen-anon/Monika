@@ -4,8 +4,8 @@ import android.app.Activity
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
-androidx.core.content.ContextCompat
-android.Manifest
+import androidx.core.content.ContextCompat
+import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
