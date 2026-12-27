@@ -1,10 +1,11 @@
 package com.monika.assistant.ai
 
-import android.Manifest
 import android.app.Activity
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
+androidx.core.content.ContextCompat
+android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
@@ -19,7 +20,6 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 
 class DeviceActionHandler(private val activity: Activity, private val context: Context) {
 
@@ -130,6 +130,15 @@ class DeviceActionHandler(private val activity: Activity, private val context: C
         }
 
         var launchIntent: Intent? = packageManager.getLaunchIntentForPackage(packageName.trim())
+        if (launchIntent == null) {
+            val alias = when (packageName.trim().lowercase()) {
+                "whatsapp", "whatsapp messenger" -> "com.whatsapp"
+                "whatsapp business", "whatsapp biz" -> "com.whatsapp.w4b"
+                "telegram" -> "org.telegram.messenger"
+                else -> null
+            }
+            if (alias != null) launchIntent = packageManager.getLaunchIntentForPackage(alias)
+        }
         if (launchIntent == null) {
             val queryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val candidates = packageManager.queryIntentActivities(queryIntent, 0)

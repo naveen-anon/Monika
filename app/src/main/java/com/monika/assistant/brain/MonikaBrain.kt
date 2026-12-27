@@ -36,7 +36,7 @@ object MonikaBrain {
         if (text.isEmpty()) return null
         val cmd = text.lowercase(Locale.ROOT)
 
-        confirmation(context, cmd)?.let { return it }
+        confirmation(context, cmd, text)?.let { return it }
         greeting(cmd)?.let { return it }
         messaging(context, text)?.let { return it }
         wirelessToggle(context, cmd)?.let { return it }
@@ -400,16 +400,12 @@ object MonikaBrain {
     private val waCall = Regex("""(?i)^(?:whatsapp|wa)\s+call\s+(.+)$""")
     private val tgMessage = Regex("""(?i)^telegram\s+message\s*:?\s*(.+)$""")
 
+    private val naturalWa = Regex("""(?i)^(?:whatsapp|wa)(\s+business)?\s+(?:pe|par|pr)?\s*(.+?)\s+ko\s+(?:sms|message|msg|text)\b(.*)$""")
+    private val naturalWaAlt = Regex("""(?i)^(.+?)\s+ko\s+(?:whatsapp|wa)(\s+business)?\s+(?:pe|par|pr)?\s*(?:sms|message|msg|text)\b(.*)$""")
+
     private fun messaging(context: Context, original: String): String? {
         waMessage.find(original)?.let { m ->
-            val name = m.groupValues[1].trim()
-            val body = m.groupValues[2].trim()
-            val number = phoneFor(context, name)
-                ?: return "$name ka number nahi mila. Contacts ki permission check kijiye."
-            draft = Draft(name, number, body, System.currentTimeMillis() + 120_000L)
-            return "Ye message WhatsApp par $name ko bhejoon?\n\n\"$body\"\n\n" +
-                "Bhejne ke liye 'haan' likhiye, rokne ke liye 'nahi'. 2 minute mein draft apne aap band ho jayega. " +
-                "Main aapki confirmation ke bina kuch nahi bhejungi."
+            return startDraft(context, m.groupValues[1].trim(), m.groupValues[2].trim(), null)
         }
         waCall.find(original)?.let { m ->
             val name = m.groupValues[1].trim()
@@ -427,14 +423,20 @@ object MonikaBrain {
                 "Telegram share screen khul gayi hai. Contact chunein aur send karein.",
                 "Telegram install nahi hai.")
         }
+        naturalWa.find(original)?.let { m ->
+            return naturalRequest(context, m.groupValues[2], m.groupValues[1].isNotBlank(), m.groupValues[3])
+        }
+        naturalWaAlt.find(original)?.let { m ->
+            return naturalRequest(context, m.groupValues[1], m.groupValues[2].isNotBlank(), m.groupValues[3])
+        }
         return null
     }
 
-    private fun waIntent(number: String, body: String): Intent {
+    private fun waIntent(number: String, body: String, pkg: String? = null): Intent {
         val digits = number.filter { it.isDigit() }.let { if (it.length == 10) "91$it" else it }
         val base = "https://wa.me/$digits"
         val uri = if (body.isBlank()) Uri.parse(base) else Uri.parse("$base?text=${Uri.encode(body)}")
-        return Intent(Intent.ACTION_VIEW, uri)
+        return Intent(Intent.ACTION_VIEW, uri).apply { if (pkg != null) setPackage(pkg) }
     }
 
     private fun phoneFor(context: Context, name: String): String? {
@@ -455,18 +457,37 @@ object MonikaBrain {
     }
 
     // ---------- Confirm before any message is sent ----------
-    private class Draft(val recipient: String, val number: String, val text: String, val expiresAt: Long)
+    private class Draft(val recipient: String, val number: String, val text: String, val expiresAt: Long, val pkg: String? = null)
+
+    private class Awaiting(val recipient: String, val pkg: String?, val expiresAt: Long)
 
     @Volatile
     private var draft: Draft? = null
 
+    @Volatile
+    private var awaiting: Awaiting? = null
+
     private val yesWords = setOf("haan", "ha", "yes", "y", "send", "send karo", "bhejo", "bhej do", "theek hai bhejo")
     private val noWords = setOf("nahi", "no", "n", "cancel", "mat bhejo", "rehne do", "ruko")
 
-    private fun confirmation(context: Context, cmd: String): String? {
+    private fun confirmation(context: Context, cmd: String, original: String): String? {
         val key = cmd.trim().trimEnd('.', '!', '?')
         if (key == "message status" || key == "last message") {
             return MonikaAccessibilityService.lastStatus
+        }
+        val waiting = awaiting
+        if (waiting != null) {
+            if (System.currentTimeMillis() > waiting.expiresAt) {
+                awaiting = null
+            } else if (key in noWords) {
+                awaiting = null
+                return "Theek hai, message cancel kar diya. Kuch nahi bheja gaya."
+            } else if (key in yesWords) {
+                return "Pehle message likhiye, phir 'haan' likhiye."
+            } else {
+                awaiting = null
+                return startDraft(context, waiting.recipient, original.trim(), waiting.pkg)
+            }
         }
         val pending = draft ?: return null
         if (key !in yesWords && key !in noWords) return null
@@ -474,7 +495,7 @@ object MonikaBrain {
         if (key in noWords) return "Theek hai, message cancel kar diya. Kuch nahi bheja gaya."
         if (System.currentTimeMillis() > pending.expiresAt) return "Draft time out ho gaya. Dobara message likhiye."
 
-        val intent = waIntent(pending.number, pending.text)
+        val intent = waIntent(pending.number, pending.text, pending.pkg)
         if (!MonikaAccessibilityService.isEnabled()) {
             return launch(context, intent,
                 "WhatsApp chat message ke saath khul gaya hai. Send aap dabayein. " +
@@ -486,6 +507,37 @@ object MonikaBrain {
             "${pending.recipient} ko message bhej rahi hoon. Bhejne ke baad aapko bata dungi.",
             "WhatsApp nahi khul paya.")
     }
+
+    // ---------- Drafts: the user always confirms before anything is sent ----------
+    private fun naturalRequest(context: Context, name: String, business: Boolean, tailRaw: String): String {
+        val pkg = if (business) "com.whatsapp.w4b" else null
+        val tail = tailRaw
+            .replace(Regex("""(?i)\b(kro|karo|kar do|kr do|bhejo|bhej do|send|hm|hum|please|plz)\b"""), " ")
+            .replace(Regex("""(?i)^\s*[:\-]?\s*(ki|ke|k)\b"""), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', ':', '-')
+        if (tail.isNotBlank()) return startDraft(context, name.trim(), tail, pkg)
+        awaiting = Awaiting(name.trim(), pkg, System.currentTimeMillis() + 120_000L)
+        val app = if (business) "WhatsApp Business" else "WhatsApp"
+        return "${name.trim()} ko $app par kya message bhejoon? Message likhiye, ya 'nahi' likhkar cancel kijiye."
+    }
+
+    private fun startDraft(context: Context, name: String, body: String, pkg: String?): String {
+        val number = phoneFor(context, name)
+            ?: return if (!hasContactsPermission(context)) {
+                "Contacts ki permission chahiye. Monika ko Contacts allow kijiye, phir dobara bolein."
+            } else {
+                "$name naam ka contact nahi mila."
+            }
+        draft = Draft(name, number, body, System.currentTimeMillis() + 120_000L, pkg)
+        val app = if (pkg == "com.whatsapp.w4b") "WhatsApp Business" else "WhatsApp"
+        return "Ye $app message $name ko bhejoon?\n\n\"$body\"\n\n" +
+            "Bhejne ke liye 'haan' likhiye, rokne ke liye 'nahi'. 2 minute mein draft apne aap band ho jayega. " +
+            "Main aapki confirmation ke bina kuch nahi bhejungi."
+    }
+
+    private fun hasContactsPermission(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     // ---------- Helpers ----------
     private fun launch(context: Context, intent: Intent, success: String, failure: String): String {

@@ -201,6 +201,7 @@ object RealData {
     /** Runtime permissions the home screen asks for. Android 12+ needs its own Bluetooth grant. */
     fun permissionsToRequest(): Array<String> {
         val list = mutableListOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALENDAR)
+        list.add(Manifest.permission.READ_CONTACTS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) list.add(Manifest.permission.BLUETOOTH_CONNECT)
         return list.toTypedArray()
     }
