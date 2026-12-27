@@ -36,6 +36,7 @@ object MonikaBrain {
         if (text.isEmpty()) return null
         val cmd = text.lowercase(Locale.ROOT)
 
+        confirmation(context, cmd)?.let { return it }
         greeting(cmd)?.let { return it }
         messaging(context, text)?.let { return it }
         wirelessToggle(context, cmd)?.let { return it }
@@ -405,9 +406,10 @@ object MonikaBrain {
             val body = m.groupValues[2].trim()
             val number = phoneFor(context, name)
                 ?: return "$name ka number nahi mila. Contacts ki permission check kijiye."
-            return launch(context, waIntent(number, body),
-                "WhatsApp mein $name ka chat message ke saath khul gaya hai. Send aap dabayein.",
-                "WhatsApp nahi khul paya.")
+            draft = Draft(name, number, body, System.currentTimeMillis() + 120_000L)
+            return "Ye message WhatsApp par $name ko bhejoon?\n\n\"$body\"\n\n" +
+                "Bhejne ke liye 'haan' likhiye, rokne ke liye 'nahi'. 2 minute mein draft apne aap band ho jayega. " +
+                "Main aapki confirmation ke bina kuch nahi bhejungi."
         }
         waCall.find(original)?.let { m ->
             val name = m.groupValues[1].trim()
@@ -450,6 +452,39 @@ object MonikaBrain {
         } catch (e: Exception) {
             null
         }
+    }
+
+    // ---------- Confirm before any message is sent ----------
+    private class Draft(val recipient: String, val number: String, val text: String, val expiresAt: Long)
+
+    @Volatile
+    private var draft: Draft? = null
+
+    private val yesWords = setOf("haan", "ha", "yes", "y", "send", "send karo", "bhejo", "bhej do", "theek hai bhejo")
+    private val noWords = setOf("nahi", "no", "n", "cancel", "mat bhejo", "rehne do", "ruko")
+
+    private fun confirmation(context: Context, cmd: String): String? {
+        val key = cmd.trim().trimEnd('.', '!', '?')
+        if (key == "message status" || key == "last message") {
+            return MonikaAccessibilityService.lastStatus
+        }
+        val pending = draft ?: return null
+        if (key !in yesWords && key !in noWords) return null
+        draft = null
+        if (key in noWords) return "Theek hai, message cancel kar diya. Kuch nahi bheja gaya."
+        if (System.currentTimeMillis() > pending.expiresAt) return "Draft time out ho gaya. Dobara message likhiye."
+
+        val intent = waIntent(pending.number, pending.text)
+        if (!MonikaAccessibilityService.isEnabled()) {
+            return launch(context, intent,
+                "WhatsApp chat message ke saath khul gaya hai. Send aap dabayein. " +
+                    "Monika ko Accessibility mein on karenge to wo confirm ki hui message khud Send kar sakti hai.",
+                "WhatsApp nahi khul paya.")
+        }
+        MonikaAccessibilityService.requestSend(pending.recipient, pending.text)
+        return launch(context, intent,
+            "${pending.recipient} ko message bhej rahi hoon. Bhejne ke baad aapko bata dungi.",
+            "WhatsApp nahi khul paya.")
     }
 
     // ---------- Helpers ----------
