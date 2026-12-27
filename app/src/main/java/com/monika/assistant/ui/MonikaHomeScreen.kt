@@ -1,4 +1,15 @@
 package com.monika.assistant.ui
+import com.monika.assistant.auth.SessionStore
+import com.monika.assistant.auth.AuthApi
+import com.monika.assistant.auth.AccountSession
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.runtime.mutableStateMapOf
 import android.widget.Toast
 import android.net.Uri
@@ -176,11 +187,15 @@ fun MonikaHomeScreen(
         )
 
         AppSection.TOOLS -> ToolsScreen(
+            listening = listening,
+            onTalk = onTalk,
             onToolPrompt = onToolPrompt,
             onSectionChange = { sectionName = it.name }
         )
 
         AppSection.PROFILE -> ProfileScreen(
+            listening = listening,
+            onTalk = onTalk,
             userName = userName,
             voiceEnabled = voiceEnabled,
             onVoiceEnabledChange = onVoiceEnabledChange,
@@ -273,6 +288,8 @@ private fun HomeContent(
 
         BottomBar(
             selected = AppSection.HOME,
+            listening = listening,
+            onMic = onTalk,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = onChat,
             onTools = { onSectionChange(AppSection.TOOLS) },
@@ -932,6 +949,8 @@ private fun TrendingCard(onSelect: (String, String) -> Unit) {
 
 @Composable
 private fun ToolsScreen(
+    listening: Boolean = false,
+    onTalk: () -> Unit = {},
     onToolPrompt: (String) -> Unit,
     onSectionChange: (AppSection) -> Unit
 ) {
@@ -1011,6 +1030,8 @@ private fun ToolsScreen(
         }
         BottomBar(
             selected = AppSection.TOOLS,
+            listening = listening,
+            onMic = onTalk,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = { onSectionChange(AppSection.HOME) },
             onTools = { onSectionChange(AppSection.TOOLS) },
@@ -1021,6 +1042,8 @@ private fun ToolsScreen(
 
 @Composable
 private fun ProfileScreen(
+    listening: Boolean = false,
+    onTalk: () -> Unit = {},
     userName: String,
     voiceEnabled: Boolean,
     onVoiceEnabledChange: (Boolean) -> Unit,
@@ -1029,6 +1052,8 @@ private fun ProfileScreen(
     onSectionChange: (AppSection) -> Unit
 ) {
     var confirmClear by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var session by remember { mutableStateOf(SessionStore.load(context)) }
 
     Column(
         Modifier
@@ -1065,6 +1090,7 @@ private fun ProfileScreen(
                     }
                 }
             }
+            item { AuthCard(session) { session = SessionStore.load(context) } }
             item {
                 GlassCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1113,7 +1139,7 @@ private fun ProfileScreen(
                     Column {
                         SectionTitle("AI & Privacy")
                         Spacer(Modifier.height(12.dp))
-                        ProfileRow("AI engine", "Groq · Llama-3.1-8b-instant")
+                        ProfileRow("AI engine", "Groq, via Monika Worker")
                         ProfileRow("Voice engine", "Android Device TTS (Free)")
                         ProfileRow("Credentials", "Stored only in Cloudflare Worker")
                         ProfileRow("Connection", "Encrypted HTTPS")
@@ -1143,6 +1169,8 @@ private fun ProfileScreen(
         }
         BottomBar(
             selected = AppSection.PROFILE,
+            listening = listening,
+            onMic = onTalk,
             onHome = { onSectionChange(AppSection.HOME) },
             onChat = { onSectionChange(AppSection.HOME) },
             onTools = { onSectionChange(AppSection.TOOLS) },
@@ -1388,7 +1416,9 @@ private fun BottomBar(
     onHome: () -> Unit,
     onChat: () -> Unit,
     onTools: () -> Unit,
-    onProfile: () -> Unit
+    onProfile: () -> Unit,
+    listening: Boolean = false,
+    onMic: () -> Unit = {}
 ) {
     Row(
         Modifier
@@ -1408,6 +1438,7 @@ private fun BottomBar(
     ) {
         NavItem("Home", Icons.Filled.Home, selected == AppSection.HOME, onHome)
         NavItem("Chat", Icons.Filled.Chat, false, onChat)
+        MicNavButton(listening, onMic)
         NavItem("Tools", Icons.Filled.AutoAwesome, selected == AppSection.TOOLS, onTools)
         NavItem("Profile", Icons.Filled.Person, selected == AppSection.PROFILE, onProfile)
     }
@@ -1890,5 +1921,152 @@ private fun openEmailApp(context: Context, values: Map<String, String>) {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "No email app found on this phone.", Toast.LENGTH_LONG).show()
+    }
+}
+
+
+@Composable
+private fun MicNavButton(listening: Boolean, onClick: () -> Unit) {
+    val fill by animateColorAsState(
+        targetValue = if (listening) Purple else Cyan,
+        animationSpec = tween(220),
+        label = "mic-nav"
+    )
+    Box(
+        Modifier
+            .size(54.dp)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(fill, Color(0xFF0E7490))))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            if (listening) Icons.Filled.Stop else Icons.Filled.Mic,
+            contentDescription = if (listening) "Stop listening" else "Talk to Monika",
+            tint = Color.White,
+            modifier = Modifier.size(26.dp)
+        )
+    }
+}
+
+@Composable
+private fun AuthCard(session: AccountSession?, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mode by remember { mutableStateOf("login") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    GlassCard {
+        Column {
+            if (session != null) {
+                SectionTitle("Account")
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Signed in as ${session.username}",
+                    color = TextMain,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Orange.copy(alpha = 0.16f))
+                        .clickable(enabled = !busy) {
+                            busy = true
+                            scope.launch {
+                                withContext(Dispatchers.IO) { AuthApi.logout(session.token) }
+                                SessionStore.clear(context)
+                                busy = false
+                                onChanged()
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Logout, contentDescription = null, tint = Orange)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Log out", color = TextMain, fontWeight = FontWeight.Medium)
+                }
+            } else {
+                SectionTitle(if (mode == "login") "Log in" else "Create account")
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("login" to "Log in", "register" to "Register").forEach { (key, label) ->
+                        TextButton(onClick = {
+                            mode = key
+                            message = null
+                        }) {
+                            Text(label, color = if (mode == key) Cyan else TextDim)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password (at least 8 characters)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                message?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = Orange, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Purple.copy(alpha = 0.22f))
+                        .clickable(enabled = !busy && username.isNotBlank() && password.isNotBlank()) {
+                            busy = true
+                            message = null
+                            scope.launch {
+                                val name = username.trim()
+                                val pass = password
+                                val result = withContext(Dispatchers.IO) {
+                                    if (mode == "login") AuthApi.login(name, pass)
+                                    else AuthApi.signup(name, pass)
+                                }
+                                busy = false
+                                val saved = result.session
+                                if (saved != null) {
+                                    SessionStore.save(context, saved)
+                                    password = ""
+                                    onChanged()
+                                } else {
+                                    message = result.error
+                                }
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        when {
+                            busy -> "Please wait..."
+                            mode == "login" -> "Log in"
+                            else -> "Create account"
+                        },
+                        color = TextMain,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
     }
 }

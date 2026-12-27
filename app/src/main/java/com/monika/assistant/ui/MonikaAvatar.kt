@@ -94,29 +94,9 @@ fun MonikaAvatar(
     mood: MonikaMood = MonikaMood.IDLE,
     assets: AvatarAssetSet = DEFAULT_AVATAR_ASSETS
 ) {
-    val transition = rememberInfiniteTransition(label = "monika-avatar")
-
-    // Subtle breathing (scale up/down slowly)
-    val breathe by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.02f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "breathe"
-    )
-
-    // Gentle floating bob
-    val bob by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = -6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bob"
-    )
+    // Idle motion is off. The character stays still except for blink and talk frames.
+    val breathe = 1f
+    val bob = 0f
 
     var blinking by remember { mutableStateOf(false) }
     var gesture by remember { mutableStateOf<Int?>(null) }
