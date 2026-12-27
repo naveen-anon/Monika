@@ -354,14 +354,14 @@ private fun GreetingCard(name: String) {
     GlassCard {
         Column {
             Text(
-                "Hello, $name",
+                "${timeOfDayGreeting()}, $name",
                 color = TextMain,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "Your anime AI companion is online.",
+                "Your business assistant is now online.",
                 color = TextDim.copy(alpha = 0.9f),
                 fontSize = 14.sp
             )
@@ -397,32 +397,6 @@ private fun CharacterHero(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Cyan.copy(alpha = 0.25f),
-                            Purple.copy(alpha = 0.15f)
-                        )
-                    )
-                )
-                .border(
-                    1.dp,
-                    Cyan.copy(alpha = 0.35f),
-                    RoundedCornerShape(12.dp)
-                )
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-        ) {
-            Text(
-                "LIVE ANIME 3D",
-                color = Cyan,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
         Spacer(Modifier.height(8.dp))
         MoniAvatarView(talking = speaking, mood = mood, modifier = Modifier.fillMaxWidth().height(460.dp))
         Spacer(Modifier.height(4.dp))

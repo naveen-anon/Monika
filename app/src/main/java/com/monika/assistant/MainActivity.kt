@@ -221,6 +221,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
      * missing /intent route, falls back to normal chat. Network calls stay on IO.
      */
     private suspend fun answerMessage(text: String, history: List<ChatHistoryItem>): String {
+        com.monika.assistant.brain.MonikaBrain.reply(this, text)?.let { return it }
         val raw = try {
             withContext(Dispatchers.IO) { api.intent(text, history) }
         } catch (e: Exception) {
