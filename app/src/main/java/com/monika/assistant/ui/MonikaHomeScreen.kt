@@ -235,13 +235,7 @@ private fun HomeContent(
         Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Bg,
-                        Color(0xFF0B1020),
-                        Color(0xFF0A1020)
-                    )
-                )
+                ScreenBackground
             )
     ) {
         LazyColumn(
@@ -315,18 +309,31 @@ private fun HomeContent(
 // -----------------------------------------------------------
 // Liquid Glass Card - translucent card
 // -----------------------------------------------------------
+private val ScreenBackground = Brush.verticalGradient(
+    colors = listOf(Bg, Color(0xFF0B1020), Color(0xFF0A1020))
+)
+
+private val GlassFill = Brush.linearGradient(
+    colors = listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))
+)
+
+private val GlassEdge = Brush.linearGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.55f),
+        Color.White.copy(alpha = 0.06f),
+        Cyan.copy(alpha = 0.20f)
+    )
+)
+
 @Composable
 private fun GlassCard(content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(CardBg)
-            .border(
-                1.dp,
-                Color.White.copy(alpha = 0.18f),
-                RoundedCornerShape(20.dp)
-            )
+            .clip(shape)
+            .background(GlassFill)
+            .border(1.dp, GlassEdge, shape)
             .padding(16.dp)
     ) { content() }
 }
@@ -957,9 +964,7 @@ private fun ToolsScreen(
         Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(Bg, Color(0xFF0B1020))
-                )
+                ScreenBackground
             )
     ) {
         LazyColumn(
@@ -1058,9 +1063,7 @@ private fun ProfileScreen(
         Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(Bg, Color(0xFF0B1020))
-                )
+                ScreenBackground
             )
     ) {
         LazyColumn(
@@ -1238,9 +1241,7 @@ private fun ChatScreen(
         Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(Bg, Color(0xFF0A1020))
-                )
+                ScreenBackground
             )
             .imePadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -1425,10 +1426,10 @@ private fun BottomBar(
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .clip(RoundedCornerShape(28.dp))
-            .background(Color(0xFF0F172A).copy(alpha = 0.85f))
+            .background(GlassFill)
             .border(
                 1.dp,
-                Cyan.copy(alpha = 0.25f),
+                GlassEdge,
                 RoundedCornerShape(28.dp)
             )
             .padding(horizontal = 10.dp, vertical = 10.dp),

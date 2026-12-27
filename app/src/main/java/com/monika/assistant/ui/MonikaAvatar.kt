@@ -1,4 +1,6 @@
 package com.monika.assistant.ui
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -138,31 +140,23 @@ fun MonikaAvatar(
         contentAlignment = Alignment.Center
     ) {
         // -----------------------------------------------------------
-        // Layer 0: Liquid glass background container (iPhone-style)
+        // Layer 0: Glass plinth under the character (no full-size box)
         // -----------------------------------------------------------
         Box(
             Modifier
-                .size(520.dp)
-                .offset(y = (bob - 10).dp)
-                .graphicsLayer {
-                    scaleX = breathe * 0.98f
-                    scaleY = breathe * 0.98f
-                    alpha = 0.85f
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                }
+                .size(width = 260.dp, height = 44.dp)
+                .align(Alignment.BottomCenter)
+                .offset(y = (bob - 2).dp)
+                .clip(CircleShape)
                 .background(
-                    Brush.linearGradient(
+                    Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.12f),
-                            Color.White.copy(alpha = 0.04f)
+                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.02f)
                         )
                     )
                 )
-                .border(
-                    1.5.dp,
-                    Color.White.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(40.dp)
-                )
+                .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
         )
 
         // -----------------------------------------------------------
@@ -206,30 +200,6 @@ fun MonikaAvatar(
                         colors = listOf(
                             Color(0xFF000000).copy(alpha = 0.45f),
                             Color.Transparent
-                        ),
-                    )
-                )
-        )
-
-        // -----------------------------------------------------------
-        // Layer 3: Strong anime rim glow (cyan/pink)
-        // -----------------------------------------------------------
-        Box(
-            Modifier
-                .size(480.dp)
-                .offset(y = (bob - 12).dp)
-                .graphicsLayer {
-                    scaleX = breathe * 1.05f
-                    scaleY = breathe * 1.05f
-                    alpha = 0.30f
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                }
-                .background(
-                    Brush.sweepGradient(
-                        colors = listOf(
-                            Color(0xFF00D4FF).copy(alpha = 0.50f),
-                            Color(0xFFFF00FF).copy(alpha = 0.35f),
-                            Color(0xFF00D4FF).copy(alpha = 0.50f)
                         ),
                     )
                 )
