@@ -2,7 +2,6 @@ package com.monika.assistant.ui
 import com.monika.assistant.auth.SessionStore
 import com.monika.assistant.auth.AuthApi
 import com.monika.assistant.auth.AccountSession
-import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
