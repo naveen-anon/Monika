@@ -23,7 +23,8 @@ import java.util.concurrent.TimeUnit
  */
 class MonikaApiClient(
     private val proxyUrl: String = PROXY_URL,
-    private val appSecret: String = BuildConfig.APP_SHARED_SECRET
+    private val appSecret: String = BuildConfig.APP_SHARED_SECRET,
+    private val authToken: () -> String? = { null }
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -148,6 +149,7 @@ class MonikaApiClient(
         return Request.Builder()
             .url("$base$path")
             .header("Accept", "application/json, audio/mpeg")
+            .apply { authToken()?.let { header("Authorization", "Bearer $it") } }
             .apply {
                 if (appSecret.isNotBlank()) {
                     header("X-App-Secret", appSecret)

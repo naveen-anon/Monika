@@ -1,4 +1,5 @@
 package com.monika.assistant
+import com.monika.assistant.auth.SessionStore
 
 import android.Manifest
 import android.content.Intent
@@ -33,7 +34,7 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
-    private val api = MonikaApiClient()
+    private val api = MonikaApiClient(authToken = { SessionStore.load(this@MainActivity)?.token })
     private val intentParser = IntentParser()
     private lateinit var deviceActionHandler: DeviceActionHandler
 
@@ -222,6 +223,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
      */
     private suspend fun answerMessage(text: String, history: List<ChatHistoryItem>): String {
         com.monika.assistant.brain.MonikaBrain.reply(this, text)?.let { return it }
+        if (SessionStore.load(this) == null) {
+            return "AI se baat karne ke liye pehle Profile mein login kijiye. " +
+                "Offline features (time, battery, notes, calculator, reminders) bina login ke chalte hain."
+        }
         val raw = try {
             withContext(Dispatchers.IO) { api.intent(text, history) }
         } catch (e: Exception) {
